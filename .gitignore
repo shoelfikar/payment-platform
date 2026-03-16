@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+*.local.md
+.claude/settings.local.json
+*.test
+*.out
+.DS_Store
+CLAUDE.md
+docs/
