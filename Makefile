@@ -1,10 +1,20 @@
-# Containers run on this SSH host. Use `make test DOCKER_SSH_HOST=` for local Docker.
+# Containers run on this SSH host. Use `make up DOCKER_SSH_HOST=` for local Docker.
 DOCKER_SSH_HOST ?= homelab.local
 export DOCKER_SSH_HOST
 
+COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: test lint vuln
+.PHONY: up down ps test lint vuln
+
+up:
+	$(COMPOSE) up -d --wait --wait-timeout 300
+
+down:
+	$(COMPOSE) down
+
+ps:
+	$(COMPOSE) ps
 
 test:
 	scripts/with-docker.sh go test -race $(MODULES)
