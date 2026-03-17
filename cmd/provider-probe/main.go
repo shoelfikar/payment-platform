@@ -1,0 +1,185 @@
+// Command provider-probe calls the provider sandboxes directly and saves what
+// they answer. It is experiment code and shares nothing with the adapters.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+const (
+	fixtureDir = "experiments/fixtures"
+	usage      = "usage: provider-probe create xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+
+	// Xendit allows 60 requests per minute per endpoint in test mode. The
+	// others do not publish a limit, so all use 1.2 s, which gives 50.
+	requestGap = 1200 * time.Millisecond
+)
+
+// fixture is published, so it must not hold a key or account details.
+type fixture struct {
+	SentAt     time.Time         `json:"sent_at"`
+	DurationMS int64             `json:"duration_ms"`
+	URL        string            `json:"url"`
+	Request    json.RawMessage   `json:"request"`
+	Error      string            `json:"error,omitempty"`
+	StatusCode int               `json:"status_code,omitempty"`
+	Headers    map[string]string `json:"headers,omitempty"`
+	Response   json.RawMessage   `json:"response,omitempty"`
+}
+
+// Xendit answers a VA request with a display_name other than the one we sent.
+// It may be the account holder's name, so it is hidden too. A Midtrans QR code
+// holds the merchant's name and city, and anyone who has the transaction_id can
+// open its image.
+var (
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|transaction_id)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	urlTokens     = regexp.MustCompile(`([?&]token=|/redirection/|/v[0-9]+/qris/)[^"&\\]+`)
+)
+
+// redact returns valid JSON without the secrets or account details.
+func redact(raw []byte, secrets []string) (json.RawMessage, error) {
+	for _, s := range secrets {
+		raw = bytes.ReplaceAll(raw, []byte(s), []byte("[REDACTED]"))
+	}
+	raw = accountFields.ReplaceAll(raw, []byte(`$1"[REDACTED]"`))
+	raw = urlTokens.ReplaceAll(raw, []byte(`$1[REDACTED]`))
+	if json.Valid(raw) {
+		return raw, nil
+	}
+	return json.Marshal(string(raw))
+}
+
+func send(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, error) {
+	payload, err := json.Marshal(c.body)
+	if err != nil {
+		return fixture{}, err
+	}
+	f := fixture{URL: c.url}
+	if f.Request, err = redact(payload, secrets); err != nil {
+		return f, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(payload))
+	if err != nil {
+		return f, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	for k, v := range c.headers {
+		req.Header.Set(k, v)
+	}
+	if c.user != "" {
+		req.SetBasicAuth(c.user, "")
+	}
+
+	// Waiting before the first request too keeps repeated runs under the limit.
+	time.Sleep(gap)
+	f.SentAt = time.Now().UTC()
+	res, err := client.Do(req)
+	if err != nil {
+		f.DurationMS = time.Since(f.SentAt).Milliseconds()
+		f.Error = err.Error()
+		return f, nil
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	f.DurationMS = time.Since(f.SentAt).Milliseconds()
+	if err != nil {
+		f.Error = err.Error()
+	}
+	f.StatusCode = res.StatusCode
+	f.Headers = map[string]string{}
+	for _, h := range []string{"Request-Id", "X-Request-Id", "Rate-Limit-Limit", "Rate-Limit-Remaining", "Rate-Limit-Reset", "Retry-After"} {
+		if v := res.Header.Get(h); v != "" {
+			f.Headers[h] = v
+		}
+	}
+	f.Response, err = redact(raw, secrets)
+	return f, err
+}
+
+// created reports whether the provider accepted the payment. Midtrans and DOKU
+// answer HTTP 200 and put the real result in the body.
+func created(f fixture) bool {
+	var r struct {
+		Code string `json:"status_code"`
+		OVO  struct {
+			Status string `json:"status"`
+		} `json:"ovo_payment"`
+	}
+	// A body that is not an object has no result of its own.
+	_ = json.Unmarshal(f.Response, &r)
+	return f.Error == "" && f.StatusCode/100 == 2 && (r.Code == "" || strings.HasPrefix(r.Code, "2")) && r.OVO.Status != "FAILED"
+}
+
+func save(path string, f fixture) error {
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(f); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, out.Bytes(), 0o644)
+}
+
+func main() {
+	log.SetFlags(0)
+	if len(os.Args) < 3 || os.Args[1] != "create" {
+		log.Fatal(usage)
+	}
+	p, err := findProvider(os.Args[2])
+	if err != nil {
+		log.Fatal(err)
+	}
+	methods := os.Args[3:]
+	if len(methods) == 0 {
+		methods = p.methods
+	}
+	for _, m := range methods {
+		if !slices.Contains(p.methods, m) {
+			log.Fatalf("%s does not support %q here\n%s", p.name, m, usage)
+		}
+	}
+	secrets, err := p.secrets()
+	if err != nil {
+		log.Fatal(err)
+	}
+	client := &http.Client{Timeout: p.timeout}
+
+	failed := false
+	for _, m := range methods {
+		c := p.build(p.hosts, secrets, m, "f1-"+m+"-"+rand.Text())
+		f, err := send(context.Background(), client, c, secrets, requestGap)
+		if err != nil {
+			log.Fatal(err)
+		}
+		path := filepath.Join(fixtureDir, p.name, "create-"+m+".json")
+		if err := save(path, f); err != nil {
+			log.Fatal(err)
+		}
+		result := "created"
+		if !created(f) {
+			result, failed = "FAILED", true
+		}
+		fmt.Println(p.name, m, result, f.StatusCode, path)
+	}
+	if failed {
+		os.Exit(1)
+	}
+}

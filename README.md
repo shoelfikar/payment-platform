@@ -37,4 +37,4 @@ Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker
 
 ## Batasan
 
-Hanya Xendit yang akan diuji ke sandbox asli. Midtrans dan DOKU memakai simulator, jadi belum terbukti cocok dengan provider aslinya.
+Xendit, Midtrans, dan DOKU sedang diuji ke sandbox masing-masing, bukan ke lingkungan produksi. Metode yang tidak aktif di akun sandbox dibuat dari dokumentasi dan ditandai belum diuji. Simulator hanya dipakai untuk uji gangguan dan uji beban.
