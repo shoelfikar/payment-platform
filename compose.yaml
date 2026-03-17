@@ -1,12 +1,15 @@
 name: payment-platform
 
 services:
+  # Starts only with COMPOSE_PROFILES=postgres. Leave it out to use a server
+  # that already exists.
   postgres:
-    image: postgres:18.7-alpine
+    profiles: [postgres]
+    image: postgres:17.5-alpine
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
     volumes:
-      - postgres:/var/lib/postgresql
+      - postgres:/var/lib/postgresql/data
     healthcheck:
       # -h: during first init the server only listens on the unix socket
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
