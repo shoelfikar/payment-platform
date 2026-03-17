@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps test lint vuln xendit-create
+.PHONY: up down ps test lint vuln probe
 
 up:
 	$(COMPOSE) up -d --wait --wait-timeout 300
@@ -26,6 +26,6 @@ lint:
 vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 $(MODULES)
 
-# Only some methods: make xendit-create METHODS="qris va"
-xendit-create:
-	@set -a; . ./.env; set +a; go run ./cmd/xendit-probe create $(METHODS)
+# Example: make probe PROVIDER=midtrans METHODS="qris va"
+probe:
+	@set -a; . ./.env; set +a; go run ./cmd/provider-probe create $(PROVIDER) $(METHODS)
