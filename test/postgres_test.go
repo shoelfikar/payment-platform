@@ -17,7 +17,7 @@ func TestPostgresContainer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	c, err := postgres.Run(ctx, "postgres:18.7-alpine", postgres.BasicWaitStrategies())
+	c, err := postgres.Run(ctx, "postgres:17.5-alpine", postgres.BasicWaitStrategies())
 	testcontainers.CleanupContainer(t, c)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestPostgresContainer(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SELECT current_setting('server_version_num')::int").Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if major := version / 10000; major != 18 {
-		t.Fatalf("major version = %d, want 18", major)
+	if major := version / 10000; major != 17 {
+		t.Fatalf("major version = %d, want 17", major)
 	}
 }

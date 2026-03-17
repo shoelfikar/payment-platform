@@ -14,7 +14,7 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 
 | Path | Isi |
 |---|---|
-| `compose.yaml` | Postgres, Kafka, dan Jaeger |
+| `compose.yaml` | Kafka, Jaeger, dan Postgres opsional |
 | `test/` | Uji yang membutuhkan container |
 | `shared/` | Submodule [payment-shared](https://github.com/shoelfikar/payment-shared) |
 | `dashboard/` | Submodule [payment-dashboard](https://github.com/shoelfikar/payment-dashboard) |
@@ -30,6 +30,8 @@ make test DOCKER_SSH_HOST=
 ```
 
 Tanpa `DOCKER_SSH_HOST=`, container berjalan di host SSH `homelab.local`. Ganti nilainya untuk memakai server Docker lain.
+
+Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`. Kosongkan nilai itu jika Anda memakai server Postgres 17 yang sudah ada.
 
 Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker.
 
