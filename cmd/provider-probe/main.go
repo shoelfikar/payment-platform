@@ -46,7 +46,7 @@ type fixture struct {
 // open its image.
 var (
 	accountFields = regexp.MustCompile(`("(?:business_id|display_name|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|transaction_id)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
-	urlTokens     = regexp.MustCompile(`([?&]token=|/redirection/|/v[0-9]+/qris/)[^"&\\]+`)
+	urlTokens     = regexp.MustCompile(`([?&]token=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
 // redact returns valid JSON without the secrets or account details.
@@ -164,7 +164,7 @@ func main() {
 
 	failed := false
 	for _, m := range methods {
-		c := p.build(p.hosts, secrets, m, "f1-"+m+"-"+rand.Text())
+		c := p.build(p.host, secrets, m, "f1-"+m+"-"+rand.Text())
 		f, err := send(context.Background(), client, c, secrets, requestGap)
 		if err != nil {
 			log.Fatal(err)
