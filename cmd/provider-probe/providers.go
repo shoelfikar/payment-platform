@@ -23,22 +23,23 @@ type call struct {
 	body map[string]any
 }
 
-// provider hosts are fixed to the sandbox. DOKU keys do not show whether they
+// provider calls payment APIs only, never a provider's own checkout page. Its
+// host is fixed to the sandbox. DOKU keys do not show whether they
 // are live, so the host is what keeps this tool away from real money.
 type provider struct {
 	name    string
-	hosts   []string
+	host    string
 	methods []string
 	// secrets returns the credentials in the order that build expects.
 	secrets func() ([]string, error)
-	build   func(hosts, secrets []string, method, reference string) call
+	build   func(host string, secrets []string, method, reference string) call
 	timeout time.Duration
 }
 
 var providers = []provider{
 	{
 		name:    "xendit",
-		hosts:   []string{"https://api.xendit.co"},
+		host:    "https://api.xendit.co",
 		methods: []string{"qris", "va", "ovo", "dana", "shopeepay"},
 		secrets: func() ([]string, error) {
 			key, err := config.XenditSecretKey()
@@ -48,9 +49,10 @@ var providers = []provider{
 		timeout: 30 * time.Second,
 	},
 	{
+		// Core API has no DANA charge. It needs BI-SNAP credentials.
 		name:    "midtrans",
-		hosts:   []string{"https://api.sandbox.midtrans.com", "https://app.sandbox.midtrans.com"},
-		methods: []string{"qris", "va", "ovo", "dana", "shopeepay"},
+		host:    "https://api.sandbox.midtrans.com",
+		methods: []string{"qris", "va", "ovo", "shopeepay"},
 		secrets: func() ([]string, error) {
 			key := os.Getenv("MIDTRANS_SECRET_KEY")
 			if !strings.HasPrefix(key, "SB-Mid-server-") {
@@ -64,7 +66,7 @@ var providers = []provider{
 	{
 		// QRIS, VA, DANA and ShopeePay need SNAP credentials.
 		name:    "doku",
-		hosts:   []string{"https://api-sandbox.doku.com"},
+		host:    "https://api-sandbox.doku.com",
 		methods: []string{"ovo"},
 		secrets: func() ([]string, error) {
 			id, key := os.Getenv("DOKU_CLIENT_ID"), os.Getenv("DOKU_SECRET_KEY")
@@ -89,7 +91,7 @@ func findProvider(name string) (provider, error) {
 }
 
 // https://docs.xendit.co/apidocs/create-payment-request
-func xendit(hosts, secrets []string, method, reference string) call {
+func xendit(host string, secrets []string, method, reference string) call {
 	body := map[string]any{
 		"reference_id":   reference,
 		"type":           "PAY",
@@ -118,7 +120,7 @@ func xendit(hosts, secrets []string, method, reference string) call {
 		body["channel_properties"] = returnURLs
 	}
 	return call{
-		url:     hosts[0] + "/v3/payment_requests",
+		url:     host + "/v3/payment_requests",
 		headers: map[string]string{"api-version": "2024-11-11"},
 		user:    secrets[0],
 		body:    body,
@@ -126,8 +128,7 @@ func xendit(hosts, secrets []string, method, reference string) call {
 }
 
 // https://docs.midtrans.com/reference/qris and the page of each other method
-func midtrans(hosts, secrets []string, method, reference string) call {
-	url := hosts[0] + "/v2/charge"
+func midtrans(host string, secrets []string, method, reference string) call {
 	body := map[string]any{
 		"transaction_details": map[string]any{"order_id": reference, "gross_amount": amount},
 	}
@@ -143,21 +144,17 @@ func midtrans(hosts, secrets []string, method, reference string) call {
 	case "shopeepay":
 		body["payment_type"] = "shopeepay"
 		body["shopeepay"] = map[string]any{"callback_url": "https://example.com/return"}
-	case "dana":
-		// Core API has no DANA charge, only the Snap payment page has it.
-		url = hosts[1] + "/snap/v1/transactions"
-		body["enabled_payments"] = []string{"dana"}
 	}
-	return call{url: url, user: secrets[0], body: body}
+	return call{url: host + "/v2/charge", user: secrets[0], body: body}
 }
 
 // https://developers.doku.com/accept-payments/direct-api/non-snap/e-wallet/ovo-push-payment
-func doku(hosts, secrets []string, _, reference string) call {
+func doku(host string, secrets []string, _, reference string) call {
 	const phone = "081211111111"
 	id, key := secrets[0], secrets[1]
 	sum := sha256.Sum256(fmt.Appendf(nil, "%d%s%s%s%s", amount, id, reference, phone, key))
 	return call{
-		url: hosts[0] + "/ovo-emoney/v1/payment",
+		url: host + "/ovo-emoney/v1/payment",
 		body: map[string]any{
 			"client":   map[string]any{"id": id},
 			"order":    map[string]any{"invoice_number": reference, "amount": amount},

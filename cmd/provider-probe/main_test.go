@@ -28,7 +28,7 @@ func TestFixtureHidesSecrets(t *testing.T) {
 		w.Header().Set("Set-Cookie", "session=private")
 		w.WriteHeader(http.StatusCreated)
 		w.Write([]byte(`{"business_id": "acct-1", "nested": {"merchant_id":"acct-1"}, "echo": "key-1", "display_name": "Jane \"JJ\" Doe",
-			"value": "https://pay.test/?token=tok-1", "token": "tok-1", "transaction_id": "tx-1", "qr_string": "qr-1", "url": "https://pay.test/v2/qris/tx-1/qr-code", "redirect_url": "https://pay.test/v4/redirection/tok-1", "status": "PENDING"}`))
+			"value": "https://pay.test/?token=tok-1", "token": "tok-1", "transaction_id": "tx-1", "qr_string": "qr-1", "url": "https://pay.test/v2/qris/tx-1/qr-code", "status": "PENDING"}`))
 	})
 	f, err := send(context.Background(), client, call{
 		url:     url,
@@ -111,12 +111,11 @@ func TestProvidersUseSandboxHosts(t *testing.T) {
 	want := map[string]bool{
 		"https://api.xendit.co":            true, // the key prefix selects test mode
 		"https://api.sandbox.midtrans.com": true,
-		"https://app.sandbox.midtrans.com": true,
 		"https://api-sandbox.doku.com":     true,
 	}
 	for _, p := range providers {
 		for _, m := range p.methods {
-			c := p.build(p.hosts, []string{"a", "b"}, m, "ref-1")
+			c := p.build(p.host, []string{"a", "b"}, m, "ref-1")
 			host := strings.Join(strings.SplitN(c.url, "/", 4)[:3], "/")
 			if !want[host] {
 				t.Errorf("%s %s calls %s", p.name, m, host)
@@ -142,7 +141,7 @@ func TestLiveKeysAreRejected(t *testing.T) {
 
 // The expected value was made with: printf '%s' <the parts in order> | shasum -a 256
 func TestDokuCheckSum(t *testing.T) {
-	c := doku([]string{""}, []string{"MCH-1", "SK-1"}, "ovo", "INV-1")
+	c := doku("", []string{"MCH-1", "SK-1"}, "ovo", "INV-1")
 	got := c.body["security"].(map[string]any)["check_sum"]
 	if want := "deb447b61dbfee7440556fe85cd9baf6a48d84e8ea019d30d2c54d3d11cf5315"; got != want {
 		t.Errorf("check_sum = %v, want %s", got, want)
