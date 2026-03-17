@@ -45,13 +45,16 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|transaction_id)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
-	urlTokens     = regexp.MustCompile(`([?&]token=|/v[0-9]+/qris/)[^"&\\]+`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
 // redact returns valid JSON without the secrets or account details.
 func redact(raw []byte, secrets []string) (json.RawMessage, error) {
 	for _, s := range secrets {
+		if s == "" {
+			continue
+		}
 		raw = bytes.ReplaceAll(raw, []byte(s), []byte("[REDACTED]"))
 	}
 	raw = accountFields.ReplaceAll(raw, []byte(`$1"[REDACTED]"`))
@@ -79,6 +82,15 @@ func send(ctx context.Context, client *http.Client, c call, secrets []string, ga
 	req.Header.Set("Content-Type", "application/json")
 	for k, v := range c.headers {
 		req.Header.Set(k, v)
+	}
+	if c.snap != nil {
+		signed, err := c.snap.headers(ctx, client, req.URL.Path, payload)
+		if err != nil {
+			return f, err
+		}
+		for k, v := range signed {
+			req.Header.Set(k, v)
+		}
 	}
 	if c.user != "" {
 		req.SetBasicAuth(c.user, "")

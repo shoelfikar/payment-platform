@@ -35,7 +35,7 @@ func TestFixtureHidesSecrets(t *testing.T) {
 		headers: map[string]string{"api-version": "v"},
 		user:    "key-1",
 		body:    map[string]any{"client": "id-1", "check_sum": "sum-1", "order": "ref-1"},
-	}, []string{"key-1", "id-1"}, 0)
+	}, []string{"key-1", "", "id-1"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +109,14 @@ func TestSendWaitsBeforeEveryRequest(t *testing.T) {
 
 func TestProvidersUseSandboxHosts(t *testing.T) {
 	want := map[string]bool{
-		"https://api.xendit.co":            true, // the key prefix selects test mode
-		"https://api.sandbox.midtrans.com": true,
-		"https://api-sandbox.doku.com":     true,
+		"https://api.xendit.co":              true, // the key prefix selects test mode
+		"https://api.sandbox.midtrans.com":   true,
+		"https://merchants.sbx.midtrans.com": true,
+		"https://api-sandbox.doku.com":       true,
 	}
 	for _, p := range providers {
 		for _, m := range p.methods {
-			c := p.build(p.host, []string{"a", "b"}, m, "ref-1")
+			c := p.build(p.host, []string{"a", "b", "c", "d"}, m, "ref-1")
 			host := strings.Join(strings.SplitN(c.url, "/", 4)[:3], "/")
 			if !want[host] {
 				t.Errorf("%s %s calls %s", p.name, m, host)

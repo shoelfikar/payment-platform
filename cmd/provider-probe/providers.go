@@ -20,6 +20,8 @@ type call struct {
 	headers map[string]string
 	// user is sent as the basic auth user name, with an empty password.
 	user string
+	// snap signs the request when it is set.
+	snap *snap
 	body map[string]any
 }
 
@@ -49,16 +51,16 @@ var providers = []provider{
 		timeout: 30 * time.Second,
 	},
 	{
-		// Core API has no DANA charge. It needs BI-SNAP credentials.
 		name:    "midtrans",
 		host:    "https://api.sandbox.midtrans.com",
-		methods: []string{"qris", "va", "ovo", "shopeepay"},
+		methods: []string{"qris", "va", "ovo", "dana", "shopeepay"},
 		secrets: func() ([]string, error) {
 			key := os.Getenv("MIDTRANS_SECRET_KEY")
 			if !strings.HasPrefix(key, "SB-Mid-server-") {
 				return nil, errors.New("MIDTRANS_SECRET_KEY is not a sandbox server key")
 			}
-			return []string{key}, nil
+			// Only DANA needs the BI-SNAP credentials.
+			return []string{key, os.Getenv("MIDTRANS_BI_SNAP_CLIENT_ID"), os.Getenv("MIDTRANS_BI_SNAP_CLIENT_SECRET"), os.Getenv("MIDTRANS_BI_SNAP_PARTNER_ID")}, nil
 		},
 		build:   midtrans,
 		timeout: 30 * time.Second,
@@ -129,6 +131,9 @@ func xendit(host string, secrets []string, method, reference string) call {
 
 // https://docs.midtrans.com/reference/qris and the page of each other method
 func midtrans(host string, secrets []string, method, reference string) call {
+	if method == "dana" {
+		return midtransDana(secrets, reference)
+	}
 	body := map[string]any{
 		"transaction_details": map[string]any{"order_id": reference, "gross_amount": amount},
 	}
@@ -146,6 +151,33 @@ func midtrans(host string, secrets []string, method, reference string) call {
 		body["shopeepay"] = map[string]any{"callback_url": "https://example.com/return"}
 	}
 	return call{url: host + "/v2/charge", user: secrets[0], body: body}
+}
+
+// Core API has no DANA charge, so DANA uses BI-SNAP on its own host.
+// https://docs.midtrans.com/reference/direct-debit-api-gopay
+func midtransDana(secrets []string, reference string) call {
+	const host = "https://merchants.sbx.midtrans.com"
+	return call{
+		url: host + "/v1.0/debit/payment-host-to-host",
+		snap: &snap{
+			tokenURL:  host + "/v1.0/access-token/b2b",
+			clientID:  secrets[1],
+			secret:    secrets[2],
+			partnerID: secrets[3],
+			keyFile:   ".secrets/midtrans_private.pem",
+		},
+		body: map[string]any{
+			"partnerReferenceNo": reference,
+			"chargeToken":        "",
+			"merchantId":         secrets[3],
+			"urlParams":          []any{map[string]any{"url": "https://example.com/return", "type": "PAY_RETURN", "isDeeplink": "N"}},
+			"payOptionDetails": []any{map[string]any{
+				"payMethod":   "DANA",
+				"payOption":   "DANA",
+				"transAmount": map[string]any{"value": fmt.Sprintf("%d.00", amount), "currency": "IDR"},
+			}},
+		},
+	}
 }
 
 // https://developers.doku.com/accept-payments/direct-api/non-snap/e-wallet/ovo-push-payment
