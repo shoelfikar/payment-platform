@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -33,11 +33,13 @@ type fixture struct {
 	SentAt     time.Time         `json:"sent_at"`
 	DurationMS int64             `json:"duration_ms"`
 	URL        string            `json:"url"`
-	Request    json.RawMessage   `json:"request"`
+	Request    json.RawMessage   `json:"request,omitempty"`
 	Error      string            `json:"error,omitempty"`
 	StatusCode int               `json:"status_code,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
 	Response   json.RawMessage   `json:"response,omitempty"`
+
+	raw []byte // the answer before redaction, never saved
 }
 
 // Xendit answers a VA request with a display_name other than the one we sent.
@@ -65,16 +67,21 @@ func redact(raw []byte, secrets []string) (json.RawMessage, error) {
 	return json.Marshal(string(raw))
 }
 
+// send makes a GET request when the call has no body.
 func send(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, error) {
-	payload, err := json.Marshal(c.body)
-	if err != nil {
-		return fixture{}, err
+	f, httpMethod := fixture{URL: c.url}, http.MethodGet
+	var payload []byte
+	if c.body != nil {
+		httpMethod = http.MethodPost
+		var err error
+		if payload, err = json.Marshal(c.body); err != nil {
+			return f, err
+		}
+		if f.Request, err = redact(payload, secrets); err != nil {
+			return f, err
+		}
 	}
-	f := fixture{URL: c.url}
-	if f.Request, err = redact(payload, secrets); err != nil {
-		return f, err
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.url, bytes.NewReader(payload))
+	req, err := http.NewRequestWithContext(ctx, httpMethod, c.url, bytes.NewReader(payload))
 	if err != nil {
 		return f, err
 	}
@@ -111,6 +118,7 @@ func send(ctx context.Context, client *http.Client, c call, secrets []string, ga
 	if err != nil {
 		f.Error = err.Error()
 	}
+	f.raw = raw
 	f.StatusCode = res.StatusCode
 	f.Headers = map[string]string{}
 	for _, h := range []string{"Request-Id", "X-Request-Id", "Rate-Limit-Limit", "Rate-Limit-Remaining", "Rate-Limit-Reset", "Retry-After"} {
@@ -136,7 +144,7 @@ func created(f fixture) bool {
 	return f.Error == "" && f.StatusCode/100 == 2 && (r.Code == "" || strings.HasPrefix(r.Code, "2")) && r.OVO.Status != "FAILED"
 }
 
-func save(path string, f fixture) error {
+func save(path string, f any) error {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
 	enc.SetEscapeHTML(false)
@@ -152,7 +160,7 @@ func save(path string, f fixture) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || os.Args[1] != "create" {
+	if len(os.Args) < 3 || (os.Args[1] != "create" && os.Args[1] != "duplicate") {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -173,6 +181,10 @@ func main() {
 		log.Fatal(err)
 	}
 	client := &http.Client{Timeout: p.timeout}
+	if os.Args[1] == "duplicate" {
+		runDuplicate(client, p, secrets, methods)
+		return
+	}
 
 	failed := false
 	for _, m := range methods {
@@ -193,5 +205,24 @@ func main() {
 	}
 	if failed {
 		os.Exit(1)
+	}
+}
+
+func runDuplicate(client *http.Client, p provider, secrets, methods []string) {
+	if p.status == nil {
+		log.Fatalf("duplicate does not support %s yet", p.name)
+	}
+	for _, m := range methods {
+		for _, s := range scenarios {
+			d, err := worst(context.Background(), client, p, secrets, m, s, requestGap)
+			if err != nil {
+				log.Fatal(err)
+			}
+			path := filepath.Join(fixtureDir, p.name, "duplicate-"+m+"-"+s.Name+".json")
+			if err := save(path, d); err != nil {
+				log.Fatal(err)
+			}
+			fmt.Printf("%s %s %s rounds=%v creates=%q final=%v found=%s\n", p.name, m, s.Name, d.PaymentsPerRound, d.CreatedPayments, d.FinalStatus, d.FoundByReference)
+		}
 	}
 }
