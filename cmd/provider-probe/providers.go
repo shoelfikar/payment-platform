@@ -42,6 +42,16 @@ type provider struct {
 	pay    func(host string, secrets []string, id string) call
 	// statusByReference is set when status also accepts our own reference.
 	statusByReference bool
+	// find lists the ways to look for a payment by our own reference. The first
+	// one also shows unpaid payments.
+	find []lookup
+	// expireSoon makes a create request expire after about a minute.
+	expireSoon func(body map[string]any)
+}
+
+type lookup struct {
+	name  string
+	build func(host string, secrets []string, reference string) call
 }
 
 var xenditVersion = map[string]string{"api-version": "2024-11-11"}
@@ -64,6 +74,23 @@ var providers = []provider{
 		pay: func(host string, secrets []string, id string) call {
 			return call{url: host + "/v3/payment_requests/" + id + "/simulate", headers: xenditVersion, user: secrets[0], body: map[string]any{"amount": amount}}
 		},
+		// v3 has no lookup by reference. The older list also returns v3 payments.
+		find: []lookup{
+			{"payment_requests", func(host string, secrets []string, reference string) call {
+				return call{url: host + "/payment_requests?reference_id=" + reference, user: secrets[0]}
+			}},
+			{"transactions", func(host string, secrets []string, reference string) call {
+				return call{url: host + "/transactions?reference_id=" + reference, user: secrets[0]}
+			}},
+		},
+		expireSoon: func(body map[string]any) {
+			properties, ok := body["channel_properties"].(map[string]any)
+			if !ok {
+				properties = map[string]any{}
+				body["channel_properties"] = properties
+			}
+			properties["expires_at"] = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+		},
 	},
 	{
 		name:    "midtrans",
@@ -83,6 +110,12 @@ var providers = []provider{
 			return call{url: host + "/v2/" + id + "/status", user: secrets[0]}
 		},
 		statusByReference: true,
+		find: []lookup{{"status", func(host string, secrets []string, reference string) call {
+			return call{url: host + "/v2/" + reference + "/status", user: secrets[0]}
+		}}},
+		expireSoon: func(body map[string]any) {
+			body["custom_expiry"] = map[string]any{"expiry_duration": 1, "unit": "minute"}
+		},
 	},
 	{
 		// QRIS, VA, DANA and ShopeePay need SNAP credentials.
