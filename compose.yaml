@@ -60,6 +60,40 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
+  webhook-inbox:
+    profiles: [webhook]
+    build: cmd/webhook-inbox
+    environment:
+      WEBHOOK_PATH_SECRET: ${WEBHOOK_PATH_SECRET:-}
+    volumes:
+      - webhooks:/data
+    networks: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  # The only way in from the internet. It cannot reach Kafka or Jaeger, because
+  # it is not on their network.
+  cloudflared:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${WEBHOOK_TUNNEL_TOKEN:-}
+    networks: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  tunnel:
+
 volumes:
   postgres:
   kafka:
+  webhooks:

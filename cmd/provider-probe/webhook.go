@@ -1,31 +1,94 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha512"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// inbox reads webhooks that webhook.site received for us. Anyone who knows the
-// address can read them too, so it is for sandbox data only.
-type inbox struct {
+// inbox is where the webhooks of an experiment arrive.
+type inbox interface {
+	address(provider string) string
+	find(ctx context.Context, client *http.Client, reference string) ([]received, error)
+	// exact returns the bytes as they arrived.
+	exact(ctx context.Context, client *http.Client, r received) ([]byte, error)
+}
+
+// ownInbox is cmd/webhook-inbox, which runs in Compose behind a tunnel.
+type ownInbox struct {
+	url  string
+	list func(ctx context.Context, text string) ([]byte, error)
+}
+
+func (i ownInbox) address(provider string) string { return i.url + "/" + provider }
+
+func (i ownInbox) find(ctx context.Context, _ *http.Client, reference string) ([]received, error) {
+	raw, err := i.list(ctx, reference)
+	if err != nil {
+		return nil, err
+	}
+	var out []received
+	for line := range bytes.Lines(raw) {
+		var r struct {
+			ID       string              `json:"id"`
+			Provider string              `json:"provider"`
+			At       time.Time           `json:"received_at"`
+			Headers  map[string][]string `json:"headers"`
+			Body     []byte              `json:"body"`
+		}
+		if err := json.Unmarshal(line, &r); err != nil {
+			return nil, err
+		}
+		out = append(out, received{id: r.ID, provider: r.Provider, at: r.At, headers: r.Headers, raw: r.Body})
+	}
+	return out, nil
+}
+
+func (i ownInbox) exact(_ context.Context, _ *http.Client, r received) ([]byte, error) {
+	return r.raw, nil
+}
+
+// listInCompose reads over SSH, because the public address only takes webhooks.
+func listInCompose(ctx context.Context, text string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "docker", "compose", "exec", "-T", "webhook-inbox", "/webhook-inbox", "list", text)
+	if host := os.Getenv("DOCKER_SSH_HOST"); host != "" {
+		cmd.Env = append(os.Environ(), "DOCKER_HOST=ssh://"+host)
+	}
+	cmd.Stderr = os.Stderr
+	return cmd.Output()
+}
+
+// siteInbox reads webhooks that webhook.site received for us. Anyone who knows
+// the address can read them too, so it is for sandbox data only.
+type siteInbox struct {
 	base string
 	id   string
 }
 
 var webhookSiteID = regexp.MustCompile(`^https://webhook\.site/(?:#!/)?(?:view/)?([0-9a-f-]{36})`)
 
-func inboxFromEnv() (*inbox, error) {
+// inboxFromEnv prefers our own receiver. It returns nil when there is none.
+func inboxFromEnv() (inbox, error) {
+	if base := os.Getenv("WEBHOOK_URL"); base != "" {
+		secret := os.Getenv("WEBHOOK_PATH_SECRET")
+		if !strings.HasPrefix(base, "https://") || secret == "" {
+			return nil, errors.New("WEBHOOK_URL needs https:// and WEBHOOK_PATH_SECRET")
+		}
+		return ownInbox{url: strings.TrimRight(base, "/") + "/" + secret, list: listInCompose}, nil
+	}
 	address := os.Getenv("WEBHOOK_SITE_URL")
 	if address == "" {
 		return nil, nil
@@ -34,13 +97,17 @@ func inboxFromEnv() (*inbox, error) {
 	if m == nil {
 		return nil, fmt.Errorf("WEBHOOK_SITE_URL is not a webhook.site address")
 	}
-	return &inbox{base: "https://webhook.site", id: m[1]}, nil
+	return siteInbox{base: "https://webhook.site", id: m[1]}, nil
 }
 
-func (i inbox) address() string { return i.base + "/" + i.id }
+func (i siteInbox) address(string) string { return i.base + "/" + i.id }
+
+func (i siteInbox) exact(ctx context.Context, client *http.Client, r received) ([]byte, error) {
+	return i.get(ctx, client, "/token/"+i.id+"/request/"+r.id+"/raw")
+}
 
 type webhook struct {
-	ReceivedAt         string          `json:"received_at"`
+	ReceivedAt         time.Time       `json:"received_at"`
 	SecondsAfterCreate float64         `json:"seconds_after_create"`
 	Status             string          `json:"status"`
 	Body               json.RawMessage `json:"body"`
@@ -55,15 +122,16 @@ type webhook struct {
 }
 
 type received struct {
-	id      string
-	at      string
-	headers map[string][]string
-	raw     []byte
+	id       string
+	provider string // empty on webhook.site
+	at       time.Time
+	headers  map[string][]string
+	raw      []byte
 }
 
 // find lists the webhooks that name the reference. The body is not yet the
 // exact bytes, because webhook.site allows 10 requests per minute.
-func (i inbox) find(ctx context.Context, client *http.Client, reference string) ([]received, error) {
+func (i siteInbox) find(ctx context.Context, client *http.Client, reference string) ([]received, error) {
 	raw, err := i.get(ctx, client, "/token/"+i.id+"/requests?sorting=oldest&per_page=100")
 	if err != nil {
 		return nil, err
@@ -84,13 +152,17 @@ func (i inbox) find(ctx context.Context, client *http.Client, reference string) 
 		if !strings.Contains(r.Content, reference) {
 			continue
 		}
-		out = append(out, received{r.ID, r.At, r.Headers, []byte(r.Content)})
+		at, err := time.Parse(time.DateTime, r.At) // UTC without a zone
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, received{id: r.ID, at: at, headers: r.Headers, raw: []byte(r.Content)})
 	}
 	return out, nil
 }
 
 // get waits when webhook.site asks for it.
-func (i inbox) get(ctx context.Context, client *http.Client, path string) ([]byte, error) {
+func (i siteInbox) get(ctx context.Context, client *http.Client, path string) ([]byte, error) {
 	for {
 		raw, wait, err := i.once(ctx, client, path)
 		if wait == 0 {
@@ -100,7 +172,7 @@ func (i inbox) get(ctx context.Context, client *http.Client, path string) ([]byt
 	}
 }
 
-func (i inbox) once(ctx context.Context, client *http.Client, path string) ([]byte, time.Duration, error) {
+func (i siteInbox) once(ctx context.Context, client *http.Client, path string) ([]byte, time.Duration, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, i.base+path, nil)
 	if err != nil {
 		return nil, 0, err
@@ -165,16 +237,14 @@ func readWebhook(p provider, secrets []string, f lostFlow, r received) (webhook,
 		return webhook{}, err
 	}
 	w := webhook{
-		ReceivedAt:     r.at,
-		Status:         webhookStatus(r.raw),
-		Body:           body,
-		SamePayment:    strings.Contains(string(r.raw), f.id),
-		SignatureCheck: "failed",
-		Bytes:          len(r.raw),
-	}
-	// webhook.site gives UTC without a zone.
-	if at, err := time.Parse(time.DateTime, r.at); err == nil {
-		w.SecondsAfterCreate = at.Sub(f.Create.SentAt.Truncate(time.Second)).Seconds()
+		ReceivedAt: r.at,
+		// webhook.site gives whole seconds, so this can be up to 1 second too low.
+		SecondsAfterCreate: r.at.Sub(f.Create.SentAt).Seconds(),
+		Status:             webhookStatus(r.raw),
+		Body:               body,
+		SamePayment:        strings.Contains(string(r.raw), f.id),
+		SignatureCheck:     "failed",
+		Bytes:              len(r.raw),
 	}
 	switch {
 	case key == "":
@@ -209,7 +279,7 @@ func awaitWebhooks(ctx context.Context, client *http.Client, in inbox, p provide
 		}
 	}
 	for _, r := range list {
-		if r.raw, err = in.get(ctx, client, "/token/"+in.id+"/request/"+r.id+"/raw"); err != nil {
+		if r.raw, err = in.exact(ctx, client, r); err != nil {
 			return err
 		}
 		hook, err := readWebhook(p, secrets, *f, r)

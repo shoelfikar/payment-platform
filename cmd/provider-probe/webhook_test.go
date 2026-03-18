@@ -55,8 +55,8 @@ func TestAwaitWebhooksKeepsOurPaymentOnly(t *testing.T) {
 		}
 		fmt.Fprint(w, `{"data":[{"uuid":"a","created_at":"2026-12-27 07:00:09","content":"ref-1"},{"uuid":"b","content":"ref-9"}]}`)
 	})
-	f := lostFlow{reference: "ref-1", id: "id-1", Create: fixture{SentAt: time.Date(2026, 12, 27, 7, 0, 2, 5, time.UTC)}}
-	err := awaitWebhooks(context.Background(), client, inbox{base: host, id: "x"}, provider{webhookKey: "TEST_WEBHOOK_KEY", verify: midtransWebhook}, nil, &f, true, waits{hookPoll: time.Millisecond, hookTries: 3})
+	f := lostFlow{reference: "ref-1", id: "id-1", Create: fixture{SentAt: time.Date(2026, 12, 27, 7, 0, 2, 0, time.UTC)}}
+	err := awaitWebhooks(context.Background(), client, siteInbox{base: host, id: "x"}, provider{webhookKey: "TEST_WEBHOOK_KEY", verify: midtransWebhook}, nil, &f, true, waits{hookPoll: time.Millisecond, hookTries: 3})
 	if err != nil || len(f.Webhooks) != 1 {
 		t.Fatalf("webhooks = %+v, %v", f.Webhooks, err)
 	}
@@ -78,7 +78,8 @@ func TestInboxFromEnv(t *testing.T) {
 	} {
 		t.Setenv("WEBHOOK_SITE_URL", address)
 		in, err := inboxFromEnv()
-		if (err == nil) != (want != "") || (in != nil && in.id != want) {
+		site, _ := in.(siteInbox)
+		if (err == nil) != (want != "") || site.id != want {
 			t.Errorf("%s gives %v, %v", address, in, err)
 		}
 	}
@@ -94,7 +95,7 @@ func TestInboxWaitsWhenLimited(t *testing.T) {
 		}
 		fmt.Fprint(w, "ok")
 	})
-	if raw, err := (inbox{base: host}).get(context.Background(), client, "/"); err != nil || string(raw) != "ok" {
+	if raw, err := (siteInbox{base: host}).get(context.Background(), client, "/"); err != nil || string(raw) != "ok" {
 		t.Errorf("got %q, %v", raw, err)
 	}
 }
@@ -107,5 +108,34 @@ func TestReadWebhookWithoutAPass(t *testing.T) {
 		if err != nil || h.SignatureCheck != want || h.ChangedBytesAccepted != nil {
 			t.Errorf("key %q: %+v, %v", key, h, err)
 		}
+	}
+}
+
+func TestOwnInboxComesFirst(t *testing.T) {
+	t.Setenv("WEBHOOK_SITE_URL", "https://webhook.site/0a1b2c3d-0000-4000-8000-000000000000")
+	t.Setenv("WEBHOOK_URL", "https://hooks.example.test/")
+	t.Setenv("WEBHOOK_PATH_SECRET", "")
+	if _, err := inboxFromEnv(); err == nil {
+		t.Error("accepted without a secret path")
+	}
+	t.Setenv("WEBHOOK_PATH_SECRET", "secret-1")
+	in, err := inboxFromEnv()
+	if err != nil || in.address("midtrans") != "https://hooks.example.test/secret-1/midtrans" {
+		t.Errorf("inbox = %v, %v", in, err)
+	}
+}
+
+func TestOwnInboxReadsExactBytes(t *testing.T) {
+	in := ownInbox{list: func(_ context.Context, text string) ([]byte, error) {
+		// {"a":1} followed by CRLF
+		return []byte(`{"id":"1","provider":"xendit","received_at":"2026-12-27T07:00:09.5Z","headers":{"x-callback-token":["` + text + `"]},"body":"eyJhIjoxfQ0K"}` + "\n"), nil
+	}}
+	got, err := in.find(context.Background(), nil, "token-1")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	r := got[0]
+	if string(r.raw) != "{\"a\":1}\r\n" || r.provider != "xendit" || r.at.Nanosecond() != 5e8 || !xenditWebhook("token-1", r.headers, r.raw) {
+		t.Errorf("received = %+v", r)
 	}
 }

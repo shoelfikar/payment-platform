@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create|duplicate|lost|refund xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate|lost|refund|verify xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -160,7 +160,7 @@ func save(path string, f any) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund"}, os.Args[1]) {
+	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund", "verify"}, os.Args[1]) {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -190,6 +190,9 @@ func main() {
 		return
 	case "refund":
 		runRefund(client, p, secrets, methods)
+		return
+	case "verify":
+		runVerify(client, p, secrets)
 		return
 	}
 
@@ -264,6 +267,37 @@ func runLost(client *http.Client, p provider, secrets, methods []string) {
 			}
 		}
 		fmt.Println(p.name, m, "not paid:", l.Paid.NotPaid)
+	}
+}
+
+// runVerify checks every stored webhook again and makes no payment.
+func runVerify(client *http.Client, p provider, secrets []string) {
+	if p.verify == nil {
+		log.Fatalf("verify does not support %s yet", p.name)
+	}
+	list, err := ownInbox{list: listInCompose}.find(context.Background(), client, "")
+	if err != nil {
+		log.Fatal(err)
+	}
+	failed := 0
+	for _, r := range list {
+		if r.provider != p.name {
+			continue
+		}
+		h, err := readWebhook(p, secrets, lostFlow{}, r)
+		if err != nil {
+			log.Fatal(r.id, ": ", err)
+		}
+		accepted := "unknown"
+		if h.ChangedBytesAccepted != nil {
+			accepted = fmt.Sprint(*h.ChangedBytesAccepted)
+		} else {
+			failed++
+		}
+		fmt.Printf("%s %s %s signature=%s changed bytes accepted=%s/%d\n", p.name, r.id, h.Status, h.SignatureCheck, accepted, h.Bytes)
+	}
+	if failed > 0 {
+		log.Fatalf("%d webhooks did not pass", failed)
 	}
 }
 
