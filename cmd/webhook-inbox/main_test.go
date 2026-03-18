@@ -96,8 +96,8 @@ func TestFailedWriteIsNotAccepted(t *testing.T) {
 		"error":        func(record) error { return errors.New("disk full") },
 		"no directory": func(r record) error { return store(missing, r) },
 	} {
-		if code := post(handler(testSecret, save), http.MethodPost, "/"+testSecret+"/xendit", []byte("{}")); code != http.StatusInternalServerError {
-			t.Errorf("%s: HTTP %d, want 500", name, code)
+		if code := post(handler(testSecret, save), http.MethodPost, "/"+testSecret+"/xendit", []byte("{}")); code != http.StatusServiceUnavailable {
+			t.Errorf("%s: HTTP %d, want 503", name, code)
 		}
 	}
 }
