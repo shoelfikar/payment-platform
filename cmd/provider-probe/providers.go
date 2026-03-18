@@ -47,6 +47,12 @@ type provider struct {
 	find []lookup
 	// expireSoon makes a create request expire after about a minute.
 	expireSoon func(body map[string]any)
+	// notifyHeader sends the webhooks of one payment to another address. It is
+	// empty where only the dashboard can set the address.
+	notifyHeader string
+	// webhookKey names the variable that holds the key for verify.
+	webhookKey string
+	verify     func(key string, headers map[string][]string, raw []byte) bool
 }
 
 type lookup struct {
@@ -91,6 +97,8 @@ var providers = []provider{
 			}
 			properties["expires_at"] = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
 		},
+		webhookKey: "XENDIT_WEBHOOK_TOKEN",
+		verify:     xenditWebhook,
 	},
 	{
 		name:    "midtrans",
@@ -116,6 +124,9 @@ var providers = []provider{
 		expireSoon: func(body map[string]any) {
 			body["custom_expiry"] = map[string]any{"expiry_duration": 1, "unit": "minute"}
 		},
+		notifyHeader: "X-Override-Notification",
+		webhookKey:   "MIDTRANS_SIGNATURE_KEY",
+		verify:       midtransWebhook,
 	},
 	{
 		// QRIS, VA, DANA and ShopeePay need SNAP credentials.

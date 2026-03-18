@@ -67,7 +67,7 @@ func TestLostFollowsPaymentWithoutItsResponse(t *testing.T) {
 		return nil
 	}
 	w := waits{gap: time.Millisecond, expiry: expiry + 10*time.Millisecond, poll: time.Millisecond, tries: 3}
-	l, err := lost(context.Background(), client, p, []string{"key-1"}, "va", pay, w)
+	l, err := lost(context.Background(), client, p, []string{"key-1"}, "va", pay, nil, w)
 	if err != nil {
 		t.Fatal(err)
 	}
