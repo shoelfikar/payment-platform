@@ -1,0 +1,236 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/shoelfikar/payment-platform/internal/dropproxy"
+)
+
+// lostFixture follows two payments whose create response never arrived. One is
+// paid and the other is left to expire.
+type lostFixture struct {
+	Paid    lostFlow `json:"paid"`
+	Expired lostFlow `json:"expired"`
+}
+
+type lostFlow struct {
+	Create fixture `json:"create"`
+	// Dropped is the answer that only the proxy saw.
+	Dropped struct {
+		At         time.Time       `json:"at"`
+		StatusCode int             `json:"status_code"`
+		Response   json.RawMessage `json:"response"`
+	} `json:"dropped"`
+	NotPaid string   `json:"not_paid,omitempty"`
+	Lookups []search `json:"lookups"`
+
+	reference string
+	id        string // the provider's ID, known from the proxy only
+	raw       []byte // the dropped answer before redaction
+}
+
+type search struct {
+	// Phase is before_create, created, paid or expired.
+	Phase              string   `json:"phase"`
+	Lookup             string   `json:"lookup"`
+	SecondsAfterCreate float64  `json:"seconds_after_create"`
+	Statuses           []string `json:"statuses"`
+	// SamePayment is true when the answer holds the ID that the proxy saw.
+	SamePayment bool    `json:"same_payment"`
+	Answer      fixture `json:"answer"`
+}
+
+type waits struct {
+	gap    time.Duration
+	expiry time.Duration // from create until the payment has expired
+	poll   time.Duration
+	tries  int
+}
+
+var lostWaits = waits{gap: requestGap, expiry: 62 * time.Second, poll: 5 * time.Second, tries: 12}
+
+var errNoSimulator = errors.New("no working simulator for this method")
+
+type payFunc func(ctx context.Context, client *http.Client, p provider, secrets []string, method, id string, created []byte) error
+
+// payInSandbox pays with what the customer would have seen on the screen.
+func payInSandbox(ctx context.Context, client *http.Client, p provider, secrets []string, method, id string, created []byte) error {
+	if p.pay != nil {
+		f, err := send(ctx, client, p.pay(p.host, secrets, id), secrets, requestGap)
+		if err == nil && f.StatusCode != http.StatusOK {
+			err = fmt.Errorf("simulated payment answered HTTP %d", f.StatusCode)
+		}
+		return err
+	}
+	var r struct {
+		VA []struct {
+			Number string `json:"va_number"`
+		} `json:"va_numbers"`
+	}
+	if err := json.Unmarshal(created, &r); err != nil {
+		return err
+	}
+	// The QRIS simulator answers "merchant not found" for this account.
+	if len(r.VA) == 0 || len(r.VA[0].Number) < 6 {
+		return errNoSimulator
+	}
+	number := r.VA[0].Number
+	form := url.Values{"company_code": {number[:5]}, "customer_number": {number[5:]}, "customer_name": {"x"}, "currency_code": {"IDR"}, "total_amount": {fmt.Sprintf("%d.00", amount)}}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://simulator.sandbox.midtrans.com/bca/va/payment", strings.NewReader(form.Encode()))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	page, err := io.ReadAll(res.Body)
+	if err == nil && !simulatorPaid(page) {
+		err = fmt.Errorf("the simulator refused the payment, HTTP %d", res.StatusCode)
+	}
+	return err
+}
+
+// simulatorPaid reads the result page. A refused payment says "unsuccessful".
+func simulatorPaid(page []byte) bool {
+	return strings.Contains(string(page), `<strong class="success">successful</strong>`)
+}
+
+func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, w waits) (lostFixture, error) {
+	var out lostFixture
+	target, err := url.Parse(p.host)
+	if err != nil {
+		return out, err
+	}
+	records := make(chan dropproxy.Record, 1)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return out, err
+	}
+	proxy := &http.Server{Handler: dropproxy.New(target, func(r dropproxy.Record) { records <- r }), ReadHeaderTimeout: 10 * time.Second}
+	go proxy.Serve(listener) //nolint:errcheck // it always ends with ErrServerClosed
+	defer proxy.Close()
+	proxyURL := "http://" + listener.Addr().String()
+
+	// find runs every lookup once and returns the statuses of the first.
+	find := func(f *lostFlow, phase string) ([]string, error) {
+		var first []string
+		for i, l := range p.find {
+			answer, err := send(ctx, client, l.build(p.host, secrets, f.reference), secrets, w.gap)
+			if err != nil {
+				return nil, err
+			}
+			s := search{Phase: phase, Lookup: l.name, Statuses: statuses(answer.raw), Answer: answer}
+			if !f.Create.SentAt.IsZero() {
+				s.SecondsAfterCreate = answer.SentAt.Sub(f.Create.SentAt).Seconds()
+			}
+			s.SamePayment = f.id != "" && strings.Contains(string(answer.raw), f.id)
+			if i == 0 {
+				first = s.Statuses
+			}
+			f.Lookups = append(f.Lookups, s)
+		}
+		return first, nil
+	}
+
+	create := func(f *lostFlow, expire bool) error {
+		f.reference = "f1-" + method + "-" + rand.Text()
+		if _, err := find(f, "before_create"); err != nil {
+			return err
+		}
+		c := p.build(proxyURL, secrets, method, f.reference)
+		if expire {
+			p.expireSoon(c.body)
+		}
+		var err error
+		if f.Create, err = send(ctx, client, c, secrets, w.gap); err != nil {
+			return err
+		}
+		f.Create.URL = strings.ReplaceAll(f.Create.URL, proxyURL, p.host)
+		f.Create.Error = strings.ReplaceAll(f.Create.Error, proxyURL, p.host)
+		if f.Create.StatusCode != 0 {
+			return fmt.Errorf("the response was not lost, HTTP %d", f.Create.StatusCode)
+		}
+		r := <-records
+		f.raw = []byte(r.Body)
+		f.id, _ = payment(fixture{raw: f.raw})
+		if f.id == "" {
+			return fmt.Errorf("the provider made no payment, HTTP %d", r.StatusCode)
+		}
+		f.Dropped.At, f.Dropped.StatusCode = r.At, r.StatusCode
+		if f.Dropped.Response, err = redact(f.raw, secrets); err != nil {
+			return err
+		}
+		_, err = find(f, "created")
+		return err
+	}
+
+	if err := create(&out.Expired, true); err != nil {
+		return out, err
+	}
+	if err := create(&out.Paid, false); err != nil {
+		return out, err
+	}
+
+	switch err := pay(ctx, client, p, secrets, method, out.Paid.id, out.Paid.raw); {
+	case errors.Is(err, errNoSimulator):
+		out.Paid.NotPaid = err.Error()
+	case err != nil:
+		return out, err
+	default:
+		if err := untilChanged(&out.Paid, "paid", find, w); err != nil {
+			return out, err
+		}
+	}
+
+	time.Sleep(time.Until(out.Expired.Create.SentAt.Add(w.expiry)))
+	return out, untilChanged(&out.Expired, "expired", find, w)
+}
+
+// untilChanged repeats the lookups, because a provider may need time to change
+// the status. It keeps every answer.
+func untilChanged(f *lostFlow, phase string, find func(*lostFlow, string) ([]string, error), w waits) error {
+	for range w.tries {
+		now, err := find(f, phase)
+		if err != nil {
+			return err
+		}
+		if len(now) > 0 && now[0] != "REQUIRES_ACTION" && now[0] != "PENDING" && now[0] != "pending" {
+			return nil
+		}
+		time.Sleep(w.poll)
+	}
+	return nil // the fixture shows that the status never changed
+}
+
+// statuses reads the payments in a lookup answer. No payment gives none.
+func statuses(raw []byte) []string {
+	var r struct {
+		Midtrans string `json:"transaction_status"`
+		Data     []struct {
+			Status string `json:"status"`
+		} `json:"data"`
+	}
+	// A body that is not an object holds no payment.
+	_ = json.Unmarshal(raw, &r)
+	out := []string{}
+	if r.Midtrans != "" {
+		out = append(out, r.Midtrans)
+	}
+	for _, d := range r.Data {
+		out = append(out, d.Status)
+	}
+	return out
+}

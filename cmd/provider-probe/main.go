@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create|duplicate xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate|lost xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -47,7 +47,7 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|account_name|description|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
 	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
@@ -160,7 +160,7 @@ func save(path string, f any) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || (os.Args[1] != "create" && os.Args[1] != "duplicate") {
+	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost"}, os.Args[1]) {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -181,8 +181,12 @@ func main() {
 		log.Fatal(err)
 	}
 	client := &http.Client{Timeout: p.timeout}
-	if os.Args[1] == "duplicate" {
+	switch os.Args[1] {
+	case "duplicate":
 		runDuplicate(client, p, secrets, methods)
+		return
+	case "lost":
+		runLost(client, p, secrets, methods)
 		return
 	}
 
@@ -224,5 +228,27 @@ func runDuplicate(client *http.Client, p provider, secrets, methods []string) {
 			}
 			fmt.Printf("%s %s %s rounds=%v creates=%q final=%v found=%s\n", p.name, m, s.Name, d.PaymentsPerRound, d.CreatedPayments, d.FinalStatus, d.FoundByReference)
 		}
+	}
+}
+
+func runLost(client *http.Client, p provider, secrets, methods []string) {
+	if p.find == nil {
+		log.Fatalf("lost does not support %s yet", p.name)
+	}
+	for _, m := range methods {
+		l, err := lost(context.Background(), client, p, secrets, m, payInSandbox, lostWaits)
+		if err != nil {
+			log.Fatal(err)
+		}
+		path := filepath.Join(fixtureDir, p.name, "lost-"+m+".json")
+		if err := save(path, l); err != nil {
+			log.Fatal(err)
+		}
+		for _, f := range []lostFlow{l.Paid, l.Expired} {
+			for _, s := range f.Lookups {
+				fmt.Printf("%s %s %s %s after %.1fs statuses=%q same=%t\n", p.name, m, s.Phase, s.Lookup, s.SecondsAfterCreate, s.Statuses, s.SamePayment)
+			}
+		}
+		fmt.Println(p.name, m, "not paid:", l.Paid.NotPaid)
 	}
 }
