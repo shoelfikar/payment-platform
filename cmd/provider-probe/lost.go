@@ -33,6 +33,8 @@ type lostFlow struct {
 	} `json:"dropped"`
 	NotPaid string   `json:"not_paid,omitempty"`
 	Lookups []search `json:"lookups"`
+	// Webhooks is filled when WEBHOOK_SITE_URL is set.
+	Webhooks []webhook `json:"webhooks,omitempty"`
 
 	reference string
 	id        string // the provider's ID, known from the proxy only
@@ -55,9 +57,12 @@ type waits struct {
 	expiry time.Duration // from create until the payment has expired
 	poll   time.Duration
 	tries  int
+	// Webhooks have their own pace, because webhook.site has a low limit.
+	hookPoll  time.Duration
+	hookTries int
 }
 
-var lostWaits = waits{gap: requestGap, expiry: 62 * time.Second, poll: 5 * time.Second, tries: 12}
+var lostWaits = waits{gap: requestGap, expiry: 62 * time.Second, poll: 5 * time.Second, tries: 12, hookPoll: 15 * time.Second, hookTries: 5}
 
 var errNoSimulator = errors.New("no working simulator for this method")
 
@@ -108,7 +113,7 @@ func simulatorPaid(page []byte) bool {
 	return strings.Contains(string(page), `<strong class="success">successful</strong>`)
 }
 
-func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, w waits) (lostFixture, error) {
+func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in *inbox, w waits) (lostFixture, error) {
 	var out lostFixture
 	target, err := url.Parse(p.host)
 	if err != nil {
@@ -154,6 +159,9 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		if expire {
 			p.expireSoon(c.body)
 		}
+		if in != nil && p.notifyHeader != "" {
+			c.headers = map[string]string{p.notifyHeader: in.address()}
+		}
 		var err error
 		if f.Create, err = send(ctx, client, c, secrets, w.gap); err != nil {
 			return err
@@ -195,8 +203,17 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		}
 	}
 
+	if in != nil {
+		if err := awaitWebhooks(ctx, client, *in, p, secrets, &out.Paid, out.Paid.NotPaid == "", w); err != nil {
+			return out, err
+		}
+	}
+
 	time.Sleep(time.Until(out.Expired.Create.SentAt.Add(w.expiry)))
-	return out, untilChanged(&out.Expired, "expired", find, w)
+	if err := untilChanged(&out.Expired, "expired", find, w); err != nil || in == nil {
+		return out, err
+	}
+	return out, awaitWebhooks(ctx, client, *in, p, secrets, &out.Expired, true, w)
 }
 
 // untilChanged repeats the lookups, because a provider may need time to change

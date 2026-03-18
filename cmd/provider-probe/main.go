@@ -47,7 +47,7 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|account_name|description|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|account_name|description|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
 	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
@@ -238,8 +238,12 @@ func runLost(client *http.Client, p provider, secrets, methods []string) {
 	if p.find == nil {
 		log.Fatalf("lost does not support %s yet", p.name)
 	}
+	in, err := inboxFromEnv()
+	if err != nil {
+		log.Fatal(err)
+	}
 	for _, m := range methods {
-		l, err := lost(context.Background(), client, p, secrets, m, payInSandbox, lostWaits)
+		l, err := lost(context.Background(), client, p, secrets, m, payInSandbox, in, lostWaits)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -250,6 +254,13 @@ func runLost(client *http.Client, p provider, secrets, methods []string) {
 		for _, f := range []lostFlow{l.Paid, l.Expired} {
 			for _, s := range f.Lookups {
 				fmt.Printf("%s %s %s %s after %.1fs statuses=%q same=%t\n", p.name, m, s.Phase, s.Lookup, s.SecondsAfterCreate, s.Statuses, s.SamePayment)
+			}
+			for _, h := range f.Webhooks {
+				accepted := "unknown"
+				if h.ChangedBytesAccepted != nil {
+					accepted = fmt.Sprint(*h.ChangedBytesAccepted)
+				}
+				fmt.Printf("%s %s webhook %s after %.0fs same=%t signature=%s changed bytes accepted=%s/%d\n", p.name, m, h.Status, h.SecondsAfterCreate, h.SamePayment, h.SignatureCheck, accepted, h.Bytes)
 			}
 		}
 		fmt.Println(p.name, m, "not paid:", l.Paid.NotPaid)
