@@ -36,7 +36,15 @@ type provider struct {
 	secrets func() ([]string, error)
 	build   func(host string, secrets []string, method, reference string) call
 	timeout time.Duration
+	// status asks about one payment by the provider's own ID. pay simulates a
+	// customer payment and is nil where the provider has no API for that.
+	status func(host string, secrets []string, id string) call
+	pay    func(host string, secrets []string, id string) call
+	// statusByReference is set when status also accepts our own reference.
+	statusByReference bool
 }
+
+var xenditVersion = map[string]string{"api-version": "2024-11-11"}
 
 var providers = []provider{
 	{
@@ -49,6 +57,13 @@ var providers = []provider{
 		},
 		build:   xendit,
 		timeout: 30 * time.Second,
+		status: func(host string, secrets []string, id string) call {
+			return call{url: host + "/v3/payment_requests/" + id, headers: xenditVersion, user: secrets[0]}
+		},
+		// https://docs.xendit.co/apidocs/simulate-payment-test-mode
+		pay: func(host string, secrets []string, id string) call {
+			return call{url: host + "/v3/payment_requests/" + id + "/simulate", headers: xenditVersion, user: secrets[0], body: map[string]any{"amount": amount}}
+		},
 	},
 	{
 		name:    "midtrans",
@@ -64,6 +79,10 @@ var providers = []provider{
 		},
 		build:   midtrans,
 		timeout: 30 * time.Second,
+		status: func(host string, secrets []string, id string) call {
+			return call{url: host + "/v2/" + id + "/status", user: secrets[0]}
+		},
+		statusByReference: true,
 	},
 	{
 		// QRIS, VA, DANA and ShopeePay need SNAP credentials.
@@ -123,7 +142,7 @@ func xendit(host string, secrets []string, method, reference string) call {
 	}
 	return call{
 		url:     host + "/v3/payment_requests",
-		headers: map[string]string{"api-version": "2024-11-11"},
+		headers: xenditVersion,
 		user:    secrets[0],
 		body:    body,
 	}

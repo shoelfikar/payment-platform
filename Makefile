@@ -27,5 +27,7 @@ vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 $(MODULES)
 
 # Example: make probe PROVIDER=midtrans METHODS="qris va"
+# ACTION=duplicate sends the same reference several times.
+ACTION ?= create
 probe:
-	@set -a; . ./.env; set +a; go run ./cmd/provider-probe create $(PROVIDER) $(METHODS)
+	@set -a; . ./.env; set +a; go run ./cmd/provider-probe $(ACTION) $(PROVIDER) $(METHODS)
