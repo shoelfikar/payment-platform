@@ -29,6 +29,7 @@ vuln:
 # Example: make probe PROVIDER=midtrans METHODS="qris va"
 # ACTION=duplicate sends the same reference several times.
 # ACTION=lost drops the create response, then looks for the payment.
+# ACTION=refund sends the same partial refund several times, Xendit only.
 ACTION ?= create
 probe:
 	@set -a; . ./.env; set +a; go run ./cmd/provider-probe $(ACTION) $(PROVIDER) $(METHODS)

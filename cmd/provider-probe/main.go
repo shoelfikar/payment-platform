@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create|duplicate|lost xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate|lost|refund xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -160,7 +160,7 @@ func save(path string, f any) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost"}, os.Args[1]) {
+	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund"}, os.Args[1]) {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -187,6 +187,9 @@ func main() {
 		return
 	case "lost":
 		runLost(client, p, secrets, methods)
+		return
+	case "refund":
+		runRefund(client, p, secrets, methods)
 		return
 	}
 
@@ -250,5 +253,47 @@ func runLost(client *http.Client, p provider, secrets, methods []string) {
 			}
 		}
 		fmt.Println(p.name, m, "not paid:", l.Paid.NotPaid)
+	}
+}
+
+func runRefund(client *http.Client, p provider, secrets, methods []string) {
+	// shortcut: Xendit only, add Midtrans when its sandbox can pay a refundable method.
+	if p.name != "xendit" {
+		log.Fatalf("refund does not support %s yet", p.name)
+	}
+	ctx, w := context.Background(), waits{gap: requestGap, poll: 2 * time.Second, tries: 15}
+	for _, m := range methods {
+		for _, s := range refundScenarios {
+			var worst refundFixture
+			var counts []int
+			for range s.Rounds {
+				id, err := paidPayment(ctx, client, p, secrets, m, w)
+				if err != nil {
+					log.Fatal(m, ": ", err)
+				}
+				r, err := refund(ctx, client, p.host, secrets[0], id, s, w)
+				if err != nil {
+					log.Fatal(m, ": ", err)
+				}
+				if len(counts) == 0 || r.Returned > worst.Returned {
+					worst = r
+				}
+				counts = append(counts, r.Returned)
+			}
+			worst.ReturnedPerRound = counts
+			path := filepath.Join(fixtureDir, p.name, "refund-"+m+"-"+s.Name+".json")
+			if err := save(path, worst); err != nil {
+				log.Fatal(err)
+			}
+			var codes []int
+			for _, f := range worst.Refunds {
+				codes = append(codes, f.StatusCode)
+			}
+			excess := 0
+			if worst.Excess != nil {
+				excess = worst.Excess.StatusCode
+			}
+			fmt.Println(p.name, m, s.Name, "refund codes", codes, "returned", counts, "excess", excess)
+		}
 	}
 }

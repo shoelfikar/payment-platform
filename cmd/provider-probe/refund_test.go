@@ -1,0 +1,116 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"testing"
+	"time"
+)
+
+// The fake provider refuses a refund while another one is pending, as Xendit
+// does. A refund becomes final when the list is read a second time.
+func TestRefundAddsUpWhatWentBack(t *testing.T) {
+	for _, tt := range []struct {
+		scenario  int
+		useKey    bool // the provider honours the idempotency key
+		returned  int
+		lists     int
+		hasExcess bool
+	}{
+		{0, false, 6000, 2, true},
+		{1, true, 3000, 2, true},
+		{2, false, 3000, 1, false},
+	} {
+		var mu sync.Mutex
+		var list []refundEntry
+		keys, reads := map[string]bool{}, 0
+		host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Method == http.MethodGet {
+				if reads++; reads%2 == 0 {
+					for i := range list {
+						list[i].Status = "SUCCEEDED"
+					}
+				}
+				json.NewEncoder(w).Encode(map[string]any{"data": list})
+				return
+			}
+			key := r.Header.Get("Idempotency-Key")
+			if tt.useKey && key != "" && keys[key] {
+				return
+			}
+			for _, e := range list {
+				if e.Status == "PENDING" {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+			}
+			keys[key] = true
+			var e refundEntry
+			json.NewDecoder(r.Body).Decode(&e)
+			e.Status = "PENDING"
+			list = append(list, e)
+		})
+		s := refundScenarios[tt.scenario]
+		w := waits{gap: time.Millisecond, poll: time.Millisecond, tries: 5}
+		got, err := refund(context.Background(), client, host, "key-1", "py-1", s, w)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Returned != tt.returned || len(got.Refunds) != s.Copies || len(got.Lists) != tt.lists || (got.Excess != nil) != tt.hasExcess {
+			t.Errorf("%s: returned %d, %d refunds, %d lists, excess %t", s.Name, got.Returned, len(got.Refunds), len(got.Lists), got.Excess != nil)
+		}
+	}
+}
+
+func TestReturnedIgnoresOtherRefunds(t *testing.T) {
+	for _, format := range []string{`%s`, `{"data":%s}`} {
+		list, err := readRefunds(fmt.Appendf(nil, format, `[{"reference_id":"a","status":"SUCCEEDED","amount":3000},
+			{"reference_id":"a","status":"FAILED","amount":3000},{"reference_id":"b","status":"SUCCEEDED","amount":5000}]`))
+		if err != nil || returned(list, "a") != 3000 {
+			t.Errorf("returned = %d, %v", returned(list, "a"), err)
+		}
+	}
+}
+
+func TestWalletRequestStaysAtXendit(t *testing.T) {
+	target, body, err := walletRequest([]byte(`fetch('https://x.xendit.co/pay', { body: JSON.stringify({ 'connector_reference_id': 'ref-1' }) })`))
+	if err != nil || target != "https://x.xendit.co/pay" || body != `{"connector_reference_id":"ref-1"}` {
+		t.Errorf("target %q, body %q, %v", target, body, err)
+	}
+	for _, page := range []string{"", `fetch('https://xendit.co.evil.test/pay')`} {
+		if _, _, err := walletRequest([]byte(page)); err == nil {
+			t.Errorf("page %q was accepted", page)
+		}
+	}
+}
+
+func TestPaidPaymentWaitsForThePaymentID(t *testing.T) {
+	answers := []string{
+		`{"payment_request_id":"pr-1"}`,
+		`{}`, // the simulated payment
+		`{"status":"REQUIRES_ACTION"}`,
+		`{"status":"SUCCEEDED"}`,
+		`{"status":"SUCCEEDED","latest_payment_id":"py-1"}`,
+	}
+	next := make(chan string, len(answers))
+	for _, a := range answers {
+		next <- a
+	}
+	host, client := serve(t, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, <-next) })
+	to := func(host string, _ []string, _ string) call { return call{url: host} }
+	p := provider{
+		host:   host,
+		build:  func(host string, _ []string, _, _ string) call { return call{url: host, body: map[string]any{}} },
+		status: to,
+		pay:    to,
+	}
+	id, err := paidPayment(context.Background(), client, p, nil, "qris", waits{poll: time.Millisecond, tries: 5})
+	if err != nil || id != "py-1" {
+		t.Errorf("id = %q, %v", id, err)
+	}
+}
