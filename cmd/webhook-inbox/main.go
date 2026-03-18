@@ -97,7 +97,8 @@ func handler(secret string, store func(record) error) http.Handler {
 		}
 		if err := store(in); err != nil {
 			log.Print(provider, ": not stored: ", err)
-			w.WriteHeader(http.StatusInternalServerError)
+			// Midtrans sends again four times after 503, but only once after 500.
+			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
 		log.Print(provider, ": stored ", in.ID, ", ", len(body), " bytes")
