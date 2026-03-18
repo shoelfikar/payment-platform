@@ -33,7 +33,7 @@ type lostFlow struct {
 	} `json:"dropped"`
 	NotPaid string   `json:"not_paid,omitempty"`
 	Lookups []search `json:"lookups"`
-	// Webhooks is filled when WEBHOOK_SITE_URL is set.
+	// Webhooks is filled when an inbox is set, see inboxFromEnv.
 	Webhooks []webhook `json:"webhooks,omitempty"`
 
 	reference string
@@ -113,7 +113,7 @@ func simulatorPaid(page []byte) bool {
 	return strings.Contains(string(page), `<strong class="success">successful</strong>`)
 }
 
-func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in *inbox, w waits) (lostFixture, error) {
+func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in inbox, w waits) (lostFixture, error) {
 	var out lostFixture
 	target, err := url.Parse(p.host)
 	if err != nil {
@@ -160,7 +160,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 			p.expireSoon(c.body)
 		}
 		if in != nil && p.notifyHeader != "" {
-			c.headers = map[string]string{p.notifyHeader: in.address()}
+			c.headers = map[string]string{p.notifyHeader: in.address(p.name)}
 		}
 		var err error
 		if f.Create, err = send(ctx, client, c, secrets, w.gap); err != nil {
@@ -204,7 +204,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 	}
 
 	if in != nil {
-		if err := awaitWebhooks(ctx, client, *in, p, secrets, &out.Paid, out.Paid.NotPaid == "", w); err != nil {
+		if err := awaitWebhooks(ctx, client, in, p, secrets, &out.Paid, out.Paid.NotPaid == "", w); err != nil {
 			return out, err
 		}
 	}
@@ -213,7 +213,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 	if err := untilChanged(&out.Expired, "expired", find, w); err != nil || in == nil {
 		return out, err
 	}
-	return out, awaitWebhooks(ctx, client, *in, p, secrets, &out.Expired, true, w)
+	return out, awaitWebhooks(ctx, client, in, p, secrets, &out.Expired, true, w)
 }
 
 // untilChanged repeats the lookups, because a provider may need time to change

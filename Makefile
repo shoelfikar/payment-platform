@@ -8,7 +8,7 @@ MODULES = $$(go list -m -f '{{.Dir}}/...')
 .PHONY: up down ps test lint vuln probe
 
 up:
-	$(COMPOSE) up -d --wait --wait-timeout 300
+	$(COMPOSE) up -d --build --wait --wait-timeout 300
 
 down:
 	$(COMPOSE) down
@@ -30,6 +30,7 @@ vuln:
 # ACTION=duplicate sends the same reference several times.
 # ACTION=lost drops the create response, then looks for the payment.
 # ACTION=refund sends the same partial refund several times, Xendit only.
+# ACTION=verify checks the stored webhooks again, without a new payment.
 ACTION ?= create
 probe:
 	@set -a; . ./.env; set +a; go run ./cmd/provider-probe $(ACTION) $(PROVIDER) $(METHODS)
