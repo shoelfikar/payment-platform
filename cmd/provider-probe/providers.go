@@ -146,7 +146,9 @@ var providers = []provider{
 		},
 		build: doku,
 		// The answer to an OVO payment waits up to 70 s for the customer.
-		timeout: 90 * time.Second,
+		timeout:    90 * time.Second,
+		webhookKey: "DOKU_SECRET_KEY",
+		verify:     dokuWebhook,
 	},
 }
 
