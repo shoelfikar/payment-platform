@@ -30,6 +30,7 @@ vuln:
 # ACTION=duplicate sends the same reference several times.
 # ACTION=lost drops the create response, then looks for the payment.
 # ACTION=refund sends the same partial refund several times, Xendit only.
+# ACTION=refund-lost drops the refund response, then looks for it, Xendit only.
 # ACTION=verify checks the stored webhooks again, without a new payment.
 ACTION ?= create
 probe:

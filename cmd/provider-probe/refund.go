@@ -150,6 +150,104 @@ func refund(ctx context.Context, client *http.Client, host, key, paymentID strin
 	return out, err
 }
 
+// lostRefund follows a refund whose answer never arrived.
+type lostRefund struct {
+	Paid         int     `json:"paid"`
+	RefundAmount int     `json:"refund_amount"`
+	Refund       fixture `json:"refund"`
+	Dropped      dropped `json:"dropped"`
+	// Other is a refund with its own reference, sent right after the lost one.
+	Other fixture      `json:"other"`
+	Lists []refundList `json:"lists"`
+	// Returned is the money that went back for the lost reference.
+	Returned int `json:"returned"`
+}
+
+type refundList struct {
+	// Phase is before, during, after or final.
+	Phase              string  `json:"phase"`
+	SecondsAfterRefund float64 `json:"seconds_after_refund"`
+	// Lost and Other are statuses. Empty means not in the list.
+	Lost   string  `json:"lost"`
+	Other  string  `json:"other"`
+	Answer fixture `json:"answer"`
+}
+
+func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID string, w waits) (lostRefund, error) {
+	out := lostRefund{Paid: amount, RefundAmount: refundAmount}
+	secrets := []string{key}
+	proxy, err := newLoser(host)
+	if err != nil {
+		return out, err
+	}
+	defer proxy.server.Close()
+	reference, other := "f1-refund-"+rand.Text(), "f1-refund-"+rand.Text()
+
+	read := func(phase string, gap time.Duration) (refundList, []refundEntry, error) {
+		l := refundList{Phase: phase}
+		var err error
+		if l.Answer, err = send(ctx, client, call{url: host + "/v3/refunds?payment_id=" + paymentID, headers: xenditVersion, user: key}, secrets, gap); err != nil {
+			return l, nil, err
+		}
+		list, err := readRefunds(l.Answer.raw)
+		if err != nil {
+			return l, nil, fmt.Errorf("refund list, HTTP %d: %w", l.Answer.StatusCode, err)
+		}
+		for _, r := range list {
+			switch r.Reference {
+			case reference:
+				l.Lost = r.Status
+			case other:
+				l.Other = r.Status
+			}
+		}
+		return l, list, nil
+	}
+
+	before, _, err := read("before", w.gap)
+	if err != nil {
+		return out, err
+	}
+	// This list is read while the provider still works on the refund.
+	var during refundList
+	var duringErr error
+	var wg sync.WaitGroup
+	time.Sleep(w.gap)
+	wg.Go(func() { during, _, duringErr = read("during", w.gap/8) })
+	out.Refund, out.Dropped, err = proxy.send(ctx, client, xenditRefund(proxy.proxyURL, key, paymentID, reference, refundAmount), secrets, 0)
+	wg.Wait()
+	if err := errors.Join(err, duringErr); err != nil {
+		return out, err
+	}
+	if out.Dropped.StatusCode != http.StatusOK {
+		return out, fmt.Errorf("the lost refund was refused, HTTP %d: %s", out.Dropped.StatusCode, out.Dropped.Response)
+	}
+	// No gap here, because a refund is pending for about a second.
+	if out.Other, err = send(ctx, client, xenditRefund(host, key, paymentID, other, refundAmount), secrets, 0); err != nil {
+		return out, err
+	}
+	after, _, err := read("after", 0)
+	if err != nil {
+		return out, err
+	}
+	out.Lists = []refundList{before, during, after}
+	for range w.tries {
+		time.Sleep(w.poll)
+		l, list, err := read("final", w.gap)
+		if err != nil {
+			return out, err
+		}
+		if l.Lost != "" && l.Lost != "PENDING" && l.Other != "PENDING" {
+			out.Lists, out.Returned = append(out.Lists, l), returned(list, reference)
+			for i := range out.Lists {
+				out.Lists[i].SecondsAfterRefund = out.Lists[i].Answer.SentAt.Sub(out.Refund.SentAt).Seconds()
+			}
+			return out, nil
+		}
+	}
+	return out, errors.New("the lost refund never became final")
+}
+
 // paidPayment creates and pays a payment, and returns the ID that refunds need.
 func paidPayment(ctx context.Context, client *http.Client, p provider, secrets []string, method string, w waits) (string, error) {
 	created, err := send(ctx, client, p.build(p.host, secrets, method, "f1-"+method+"-"+rand.Text()), secrets, w.gap)

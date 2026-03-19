@@ -26,13 +26,8 @@ type lostFixture struct {
 }
 
 type lostFlow struct {
-	Create fixture `json:"create"`
-	// Dropped is the answer that only the proxy saw.
-	Dropped struct {
-		At         time.Time       `json:"at"`
-		StatusCode int             `json:"status_code"`
-		Response   json.RawMessage `json:"response"`
-	} `json:"dropped"`
+	Create  fixture  `json:"create"`
+	Dropped dropped  `json:"dropped"`
 	NotPaid string   `json:"not_paid,omitempty"`
 	Lookups []search `json:"lookups"`
 	// Webhooks is filled when an inbox is set, see inboxFromEnv.
@@ -40,7 +35,15 @@ type lostFlow struct {
 
 	reference string
 	id        string // the provider's ID, known from the proxy only
-	raw       []byte // the dropped answer before redaction
+}
+
+// dropped is the answer that only the proxy saw.
+type dropped struct {
+	At         time.Time       `json:"at"`
+	StatusCode int             `json:"status_code"`
+	Response   json.RawMessage `json:"response"`
+
+	raw []byte // before redaction, never saved
 }
 
 type search struct {
@@ -122,21 +125,53 @@ func simulatorPaid(page []byte) bool {
 	return strings.Contains(string(page), `<strong class="success">successful</strong>`)
 }
 
-func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in inbox, w waits) (lostFixture, error) {
-	var out lostFixture
-	target, err := url.Parse(p.host)
+// loser sends calls through a proxy that throws the answers away.
+type loser struct {
+	host, proxyURL string
+	records        chan dropproxy.Record
+	server         *http.Server
+}
+
+func newLoser(host string) (*loser, error) {
+	target, err := url.Parse(host)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	records := make(chan dropproxy.Record, 1)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
+		return nil, err
+	}
+	l := &loser{host: host, proxyURL: "http://" + listener.Addr().String(), records: make(chan dropproxy.Record, 1)}
+	l.server = &http.Server{Handler: dropproxy.New(target, func(r dropproxy.Record) { l.records <- r }), ReadHeaderTimeout: 10 * time.Second}
+	go l.server.Serve(listener) //nolint:errcheck // it always ends with ErrServerClosed
+	return l, nil
+}
+
+// send returns what the caller saw and what the provider answered. The call
+// must use proxyURL as its host.
+func (l *loser) send(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, dropped, error) {
+	f, err := send(ctx, client, c, secrets, gap)
+	if err != nil {
+		return f, dropped{}, err
+	}
+	f.URL = strings.ReplaceAll(f.URL, l.proxyURL, l.host)
+	f.Error = strings.ReplaceAll(f.Error, l.proxyURL, l.host)
+	if f.StatusCode != 0 {
+		return f, dropped{}, fmt.Errorf("the response was not lost, HTTP %d", f.StatusCode)
+	}
+	r := <-l.records
+	d := dropped{At: r.At, StatusCode: r.StatusCode, raw: []byte(r.Body)}
+	d.Response, err = redact(d.raw, secrets)
+	return f, d, err
+}
+
+func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in inbox, w waits) (lostFixture, error) {
+	var out lostFixture
+	proxy, err := newLoser(p.host)
+	if err != nil {
 		return out, err
 	}
-	proxy := &http.Server{Handler: dropproxy.New(target, func(r dropproxy.Record) { records <- r }), ReadHeaderTimeout: 10 * time.Second}
-	go proxy.Serve(listener) //nolint:errcheck // it always ends with ErrServerClosed
-	defer proxy.Close()
-	proxyURL := "http://" + listener.Addr().String()
+	defer proxy.server.Close()
 
 	// find runs every lookup once and returns the statuses of the first.
 	find := func(f *lostFlow, phase string) ([]string, error) {
@@ -164,7 +199,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		if _, err := find(f, "before_create"); err != nil {
 			return err
 		}
-		c := p.build(proxyURL, secrets, method, f.reference)
+		c := p.build(proxy.proxyURL, secrets, method, f.reference)
 		if expire {
 			p.expireSoon(c.body)
 		}
@@ -172,23 +207,12 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 			c.headers = map[string]string{p.notifyHeader: in.address(p.name)}
 		}
 		var err error
-		if f.Create, err = send(ctx, client, c, secrets, w.gap); err != nil {
+		if f.Create, f.Dropped, err = proxy.send(ctx, client, c, secrets, w.gap); err != nil {
 			return err
 		}
-		f.Create.URL = strings.ReplaceAll(f.Create.URL, proxyURL, p.host)
-		f.Create.Error = strings.ReplaceAll(f.Create.Error, proxyURL, p.host)
-		if f.Create.StatusCode != 0 {
-			return fmt.Errorf("the response was not lost, HTTP %d", f.Create.StatusCode)
-		}
-		r := <-records
-		f.raw = []byte(r.Body)
-		f.id, _ = payment(fixture{raw: f.raw})
+		f.id, _ = payment(fixture{raw: f.Dropped.raw})
 		if f.id == "" {
-			return fmt.Errorf("the provider made no payment, HTTP %d", r.StatusCode)
-		}
-		f.Dropped.At, f.Dropped.StatusCode = r.At, r.StatusCode
-		if f.Dropped.Response, err = redact(f.raw, secrets); err != nil {
-			return err
+			return fmt.Errorf("the provider made no payment, HTTP %d", f.Dropped.StatusCode)
 		}
 		_, err = find(f, "created")
 		return err
@@ -204,7 +228,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		return out, err
 	}
 
-	switch err := pay(ctx, client, p, secrets, method, out.Paid.id, out.Paid.raw); {
+	switch err := pay(ctx, client, p, secrets, method, out.Paid.id, out.Paid.Dropped.raw); {
 	case errors.Is(err, errNoSimulator):
 		out.Paid.NotPaid = err.Error()
 	case err != nil:

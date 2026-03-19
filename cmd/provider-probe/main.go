@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create|duplicate|lost|refund|verify xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate|lost|refund|refund-lost|verify xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -160,7 +160,7 @@ func save(path string, f any) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund", "verify"}, os.Args[1]) {
+	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund", "refund-lost", "verify"}, os.Args[1]) {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -190,6 +190,9 @@ func main() {
 		return
 	case "refund":
 		runRefund(client, p, secrets, methods)
+		return
+	case "refund-lost":
+		runLostRefund(client, p, secrets, methods)
 		return
 	case "verify":
 		runVerify(client, p, secrets)
@@ -298,6 +301,34 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 	}
 	if failed > 0 {
 		log.Fatalf("%d webhooks did not pass", failed)
+	}
+}
+
+func runLostRefund(client *http.Client, p provider, secrets, methods []string) {
+	if p.name != "xendit" {
+		log.Fatalf("refund-lost does not support %s yet", p.name)
+	}
+	ctx, w := context.Background(), waits{gap: requestGap, poll: 2 * time.Second, tries: 15}
+	for _, m := range methods {
+		var rounds []lostRefund
+		for range 3 {
+			id, err := paidPayment(ctx, client, p, secrets, m, w)
+			if err != nil {
+				log.Fatal(m, ": ", err)
+			}
+			r, err := loseRefund(ctx, client, p.host, secrets[0], id, w)
+			if err != nil {
+				log.Fatal(m, ": ", err)
+			}
+			rounds = append(rounds, r)
+			for _, l := range r.Lists {
+				fmt.Printf("%s %s list %s after %.1fs lost=%q other=%q\n", p.name, m, l.Phase, l.SecondsAfterRefund, l.Lost, l.Other)
+			}
+			fmt.Println(p.name, m, "other refund", r.Other.StatusCode, string(r.Other.Response), "returned", r.Returned)
+		}
+		if err := save(filepath.Join(fixtureDir, p.name, "refund-"+m+"-lost.json"), rounds); err != nil {
+			log.Fatal(err)
+		}
 	}
 }
 
