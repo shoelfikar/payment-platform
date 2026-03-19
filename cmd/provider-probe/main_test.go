@@ -27,7 +27,7 @@ func TestFixtureHidesSecrets(t *testing.T) {
 		w.Header().Set("Rate-Limit-Remaining", "59")
 		w.Header().Set("Set-Cookie", "session=private")
 		w.WriteHeader(http.StatusCreated)
-		w.Write([]byte(`{"business_id": "acct-1", "nested": {"merchant_id":"acct-1"}, "echo": "key-1", "display_name": "Jane \"JJ\" Doe", "account_name": "Doe", "description": "Doe",
+		w.Write([]byte(`{"business_id": "acct-1", "nested": {"merchant_id":"acct-1"}, "echo": "key-1", "display_name": "Jane \"JJ\" Doe", "account_name": "Doe", "payer_name": "Doe", "description": "Doe",
 			"value": "https://pay.test/?token=tok-1", "token": "tok-1", "transaction_id": "tx-1", "qr_string": "qr-1", "url": "https://pay.test/v2/qris/tx-1/qr-code", "status": "PENDING"}`))
 	})
 	f, err := send(context.Background(), client, call{
