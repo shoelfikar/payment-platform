@@ -218,8 +218,20 @@ func xenditWebhook(token string, headers map[string][]string, raw []byte) bool {
 	return len(got) == 1 && json.Valid(raw) && subtle.ConstantTimeCompare([]byte(token), []byte(got[0])) == 1
 }
 
+// dokuWebhook checks the SNAP signature. It covers our own path, the token that
+// we gave to DOKU, the body and the time.
+func dokuWebhook(secret string, headers map[string][]string, raw []byte) bool {
+	first := func(name string) string { return strings.Join(headers[name], ",") }
+	token, ok := strings.CutPrefix(first("authorization"), "Bearer ")
+	path := "/" + os.Getenv("WEBHOOK_PATH_SECRET") + "/doku"
+	want := snapSignature(secret, path, token, raw, first("x-timestamp"))
+	return ok && subtle.ConstantTimeCompare([]byte(want), []byte(first("x-signature"))) == 1
+}
+
 func webhookStatus(raw []byte) string {
 	var n struct {
+		// DOKU sends no status for a VA, only for wallets.
+		Doku     string `json:"latestTransactionStatus"`
 		Midtrans string `json:"transaction_status"`
 		Data     struct {
 			Status string `json:"status"`
@@ -227,7 +239,7 @@ func webhookStatus(raw []byte) string {
 	}
 	// A body that is not an object has no status.
 	_ = json.Unmarshal(raw, &n)
-	return n.Midtrans + n.Data.Status
+	return n.Doku + n.Midtrans + n.Data.Status
 }
 
 func readWebhook(p provider, secrets []string, f lostFlow, r received) (webhook, error) {

@@ -139,3 +139,31 @@ func TestOwnInboxReadsExactBytes(t *testing.T) {
 		t.Errorf("received = %+v", r)
 	}
 }
+
+func TestDokuWebhookSignature(t *testing.T) {
+	t.Setenv("WEBHOOK_PATH_SECRET", "path")
+	body := `{"trxId":"ref-1","paidAmount":{"value":"10000.00"}}`
+	const at = "2026-12-27T19:44:15+07:00"
+	// The expected value comes from openssl, not from snapSignature:
+	// printf 'POST:/path/doku:token-1:<sha256 of body>:<at>' | openssl dgst -sha512 -hmac key -binary | base64
+	const signature = "FtkiDL/7xlijdIDmgNB0oGJVFk8Wi9UIjyLFJwIi/s5nCJvRwyRxPxbl8cDn3cA6Igz/7WsAxP06PTPzohs2Uw=="
+	for name, c := range map[string]struct {
+		key, token, at, body string
+		want                 bool
+	}{
+		"valid":       {"key", "Bearer token-1", at, body, true},
+		"other key":   {"other", "Bearer token-1", at, body, false},
+		"other token": {"key", "Bearer token-2", at, body, false},
+		"no token":    {"key", "", at, body, false},
+		"other time":  {"key", "Bearer token-1", "2026-12-27T19:44:16+07:00", body, false},
+		"other body":  {"key", "Bearer token-1", at, strings.Replace(body, "10000", "10001", 1), false},
+	} {
+		headers := map[string][]string{"authorization": {c.token}, "x-timestamp": {c.at}, "x-signature": {signature}}
+		if got := dokuWebhook(c.key, headers, []byte(c.body)); got != c.want {
+			t.Errorf("%s: %t, want %t", name, got, c.want)
+		}
+	}
+	if dokuWebhook("key", nil, []byte(body)) {
+		t.Error("accepted without headers")
+	}
+}
