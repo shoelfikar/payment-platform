@@ -134,10 +134,9 @@ var providers = []provider{
 		verify:       midtransWebhook,
 	},
 	{
-		// QRIS, VA, DANA and ShopeePay need SNAP credentials.
 		name:    "doku",
 		host:    "https://api-sandbox.doku.com",
-		methods: []string{"ovo"},
+		methods: []string{"qris", "va", "ovo", "dana", "shopeepay"},
 		secrets: func() ([]string, error) {
 			id, key := os.Getenv("DOKU_CLIENT_ID"), os.Getenv("DOKU_SECRET_KEY")
 			if id == "" || key == "" {
@@ -232,6 +231,7 @@ func midtransDana(secrets []string, reference string) call {
 			clientID:  secrets[1],
 			secret:    secrets[2],
 			partnerID: secrets[3],
+			channelID: "12345", // any 5 digits
 			keyFile:   ".secrets/midtrans_private.pem",
 		},
 		body: map[string]any{
@@ -248,8 +248,70 @@ func midtransDana(secrets []string, reference string) call {
 	}
 }
 
+// OVO is the only method here that does not use SNAP.
+func doku(host string, secrets []string, method, reference string) call {
+	if method == "ovo" {
+		return dokuOVO(host, secrets, reference)
+	}
+	total := map[string]any{"value": fmt.Sprintf("%d.00", amount), "currency": "IDR"}
+	c := call{snap: &snap{
+		tokenURL:  host + "/authorization/v1/access-token/b2b",
+		clientID:  secrets[0],
+		secret:    secrets[1],
+		partnerID: secrets[0],
+		channelID: "H2H",
+		keyFile:   ".secrets/doku_private.pem",
+	}}
+	// https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/e-wallet
+	// The page shows urlParam as an object, but the sandbox only accepts a list.
+	// It also calls orderTitle optional, but the sandbox requires it for DANA.
+	wallet := func(channel string) {
+		c.url = host + "/direct-debit/core/v1/debit/payment-host-to-host"
+		c.body = map[string]any{
+			"partnerReferenceNo": reference,
+			"pointOfInitiation":  "mweb",
+			"urlParam":           []any{map[string]any{"url": "https://example.com/return", "type": "PAY_RETURN", "isDeepLink": "N"}},
+			"amount":             total,
+			"additionalInfo":     map[string]any{"channel": channel, "orderTitle": "Test order"},
+		}
+	}
+	switch method {
+	case "qris":
+		// https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/qris
+		c.url = host + "/snap-adapter/b2b/v1.0/qr/qr-mpm-generate"
+		c.body = map[string]any{
+			"partnerReferenceNo": reference,
+			"amount":             total,
+			"merchantId":         os.Getenv("DOKU_QRIS_MERCHANT_ID"),
+			"terminalId":         os.Getenv("DOKU_QRIS_TERMINAL_ID"),
+			"additionalInfo":     map[string]any{"postalCode": "12190", "feeType": "1"},
+		}
+	case "va":
+		// https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/virtual-account/bca-virtual-account
+		// DOKU's shared BCA prefix is 19008, padded to 8 characters. DOKU makes
+		// the rest of the number after the leading 9.
+		c.url = host + "/virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va"
+		c.body = map[string]any{
+			"partnerServiceId":      "   19008",
+			"customerNo":            "9",
+			"virtualAccountNo":      "   190089",
+			"virtualAccountName":    "Payment Gateway",
+			"trxId":                 reference,
+			"totalAmount":           total,
+			"virtualAccountTrxType": "C",
+			"expiredDate":           time.Now().Add(24 * time.Hour).In(jakarta).Format(snapTime),
+			"additionalInfo":        map[string]any{"channel": "VIRTUAL_ACCOUNT_BCA"},
+		}
+	case "dana":
+		wallet("EMONEY_DANA_SNAP")
+	case "shopeepay":
+		wallet("EMONEY_SHOPEE_PAY_SNAP")
+	}
+	return c
+}
+
 // https://developers.doku.com/accept-payments/direct-api/non-snap/e-wallet/ovo-push-payment
-func doku(host string, secrets []string, _, reference string) call {
+func dokuOVO(host string, secrets []string, reference string) call {
 	const phone = "081211111111"
 	id, key := secrets[0], secrets[1]
 	sum := sha256.Sum256(fmt.Appendf(nil, "%d%s%s%s%s", amount, id, reference, phone, key))

@@ -27,8 +27,11 @@ type snap struct {
 	clientID  string
 	secret    string
 	partnerID string
+	channelID string
 	keyFile   string
 }
+
+const snapTime = "2006-01-02T15:04:05-07:00"
 
 var jakarta = time.FixedZone("WIB", 7*60*60)
 
@@ -99,7 +102,7 @@ func (s snap) headers(ctx context.Context, client *http.Client, path string, bod
 	if s.clientID == "" || s.secret == "" || s.partnerID == "" {
 		return nil, errors.New("SNAP client ID, client secret or partner ID is empty")
 	}
-	timestamp := time.Now().In(jakarta).Format("2006-01-02T15:04:05-07:00")
+	timestamp := time.Now().In(jakarta).Format(snapTime)
 	token, err := s.token(ctx, client, timestamp)
 	if err != nil {
 		return nil, err
@@ -110,6 +113,6 @@ func (s snap) headers(ctx context.Context, client *http.Client, path string, bod
 		"X-SIGNATURE":   snapSignature(s.secret, path, token, body, timestamp),
 		"X-PARTNER-ID":  s.partnerID,
 		"X-EXTERNAL-ID": rand.Text(),
-		"CHANNEL-ID":    "12345", // any 5 digits
+		"CHANNEL-ID":    s.channelID,
 	}, nil
 }
