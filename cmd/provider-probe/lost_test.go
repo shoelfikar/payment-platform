@@ -96,6 +96,17 @@ func TestLostFollowsPaymentWithoutItsResponse(t *testing.T) {
 			t.Errorf("fixture contains %q", bad)
 		}
 	}
+
+	p.fixedExpiry = []string{"va"}
+	if l, err = lost(context.Background(), client, p, []string{"key-1"}, "va", pay, nil, w); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err = json.Marshal(l); err != nil {
+		t.Fatal(err)
+	}
+	if len(l.Paid.Lookups) != 3 || strings.Contains(string(saved), `"expired"`) {
+		t.Errorf("a method with a fixed expiry gives %s", saved)
+	}
 }
 
 func TestStatusesReadsBothProviders(t *testing.T) {

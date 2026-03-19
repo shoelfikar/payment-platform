@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,10 +18,11 @@ import (
 )
 
 // lostFixture follows two payments whose create response never arrived. One is
-// paid and the other is left to expire.
+// paid and the other is left to expire. Expired is empty for a method whose
+// expiry cannot be shortened.
 type lostFixture struct {
 	Paid    lostFlow `json:"paid"`
-	Expired lostFlow `json:"expired"`
+	Expired lostFlow `json:"expired,omitzero"`
 }
 
 type lostFlow struct {
@@ -71,6 +73,13 @@ type payFunc func(ctx context.Context, client *http.Client, p provider, secrets 
 // payInSandbox pays with what the customer would have seen on the screen.
 func payInSandbox(ctx context.Context, client *http.Client, p provider, secrets []string, method, id string, created []byte) error {
 	if p.pay != nil {
+		// Xendit simulates QRIS and VA only.
+		switch method {
+		case "ovo":
+			return nil // the sandbox approves it without a phone
+		case "dana", "shopeepay":
+			return payWallet(ctx, client, created)
+		}
 		f, err := send(ctx, client, p.pay(p.host, secrets, id), secrets, requestGap)
 		if err == nil && f.StatusCode != http.StatusOK {
 			err = fmt.Errorf("simulated payment answered HTTP %d", f.StatusCode)
@@ -185,8 +194,11 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		return err
 	}
 
-	if err := create(&out.Expired, true); err != nil {
-		return out, err
+	expires := !slices.Contains(p.fixedExpiry, method)
+	if expires {
+		if err := create(&out.Expired, true); err != nil {
+			return out, err
+		}
 	}
 	if err := create(&out.Paid, false); err != nil {
 		return out, err
@@ -209,6 +221,9 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		}
 	}
 
+	if !expires {
+		return out, nil
+	}
 	time.Sleep(time.Until(out.Expired.Create.SentAt.Add(w.expiry)))
 	if err := untilChanged(&out.Expired, "expired", find, w); err != nil || in == nil {
 		return out, err

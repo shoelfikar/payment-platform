@@ -160,12 +160,7 @@ func paidPayment(ctx context.Context, client *http.Client, p provider, secrets [
 	if id == "" {
 		return "", fmt.Errorf("no payment, HTTP %d", created.StatusCode)
 	}
-	if method == "dana" || method == "shopeepay" {
-		err = payWallet(ctx, client, created.raw)
-	} else {
-		err = payInSandbox(ctx, client, p, secrets, method, id, created.raw)
-	}
-	if err != nil {
+	if err := payInSandbox(ctx, client, p, secrets, method, id, created.raw); err != nil {
 		return "", err
 	}
 	for range w.tries {

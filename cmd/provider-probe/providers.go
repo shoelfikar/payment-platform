@@ -47,6 +47,8 @@ type provider struct {
 	find []lookup
 	// expireSoon makes a create request expire after about a minute.
 	expireSoon func(body map[string]any)
+	// fixedExpiry lists the methods that ignore expireSoon.
+	fixedExpiry []string
 	// notifyHeader sends the webhooks of one payment to another address. It is
 	// empty where only the dashboard can set the address.
 	notifyHeader string
@@ -97,8 +99,11 @@ var providers = []provider{
 			}
 			properties["expires_at"] = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
 		},
-		webhookKey: "XENDIT_WEBHOOK_TOKEN",
-		verify:     xenditWebhook,
+		// https://docs.xendit.co/docs/ovo gives 15 minutes, and the other two
+		// pages give 24 hours and 30 minutes.
+		fixedExpiry: wallets,
+		webhookKey:  "XENDIT_WEBHOOK_TOKEN",
+		verify:      xenditWebhook,
 	},
 	{
 		name:    "midtrans",
