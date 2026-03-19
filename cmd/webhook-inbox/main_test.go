@@ -111,3 +111,16 @@ func TestListSkipsUnfinishedFiles(t *testing.T) {
 		t.Errorf("listed %+v", got)
 	}
 }
+
+func TestDokuGetsTheRecordIDAsToken(t *testing.T) {
+	var saved record
+	h := handler(testSecret, func(r record) error { saved = r; return nil })
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, httptest.NewRequest(http.MethodPost, "/"+testSecret+"/doku-token", strings.NewReader("{}")))
+	var answer struct {
+		Token string `json:"accessToken"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &answer); err != nil || answer.Token == "" || answer.Token != saved.ID {
+		t.Errorf("answer = %s, record = %q, %v", res.Body, saved.ID, err)
+	}
+}

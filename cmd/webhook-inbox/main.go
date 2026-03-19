@@ -67,7 +67,7 @@ func handler(secret string, store func(record) error) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/{secret}/{provider}", func(w http.ResponseWriter, r *http.Request) {
 		provider := r.PathValue("provider")
-		known := provider == "xendit" || provider == "midtrans" || provider == "doku"
+		known := provider == "xendit" || provider == "midtrans" || provider == "doku" || provider == "doku-token"
 		// One answer for every mistake, so that nobody learns which part was wrong.
 		if subtle.ConstantTimeCompare([]byte(r.PathValue("secret")), []byte(secret)) != 1 || !known || r.Method != http.MethodPost {
 			http.NotFound(w, r)
@@ -102,6 +102,17 @@ func handler(secret string, store func(record) error) http.Handler {
 			return
 		}
 		log.Print(provider, ": stored ", in.ID, ", ", len(body), " bytes")
+		// DOKU asks for a token before every SNAP notification and sends it back
+		// with the notification. The record ID is the token, so both can be
+		// matched later. Like every other check, that does not happen here.
+		switch provider {
+		case "doku-token":
+			w.Header().Set("Content-Type", "application/json")
+			fmt.Fprintf(w, `{"responseCode":"2007300","responseMessage":"Successful","accessToken":%q,"tokenType":"Bearer","expiresIn":900}`, in.ID)
+		case "doku":
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"responseCode":"2000000","responseMessage":"Successful"}`)
+		}
 	})
 	return mux
 }
