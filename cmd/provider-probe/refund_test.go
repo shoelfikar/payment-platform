@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -112,5 +113,48 @@ func TestPaidPaymentWaitsForThePaymentID(t *testing.T) {
 	id, err := paidPayment(context.Background(), client, p, nil, "qris", waits{poll: time.Millisecond, tries: 5})
 	if err != nil || id != "py-1" {
 		t.Errorf("id = %q, %v", id, err)
+	}
+}
+
+func TestLoseRefundFindsItInTheList(t *testing.T) {
+	var mu sync.Mutex
+	list, reads := []refundEntry{}, 0
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodGet {
+			// The first three reads are before, during and after.
+			if reads++; reads > 3 {
+				for i := range list {
+					list[i].Status = "SUCCEEDED"
+				}
+			}
+			json.NewEncoder(w).Encode(list)
+			return
+		}
+		if len(list) > 0 {
+			w.WriteHeader(http.StatusBadRequest)
+			fmt.Fprint(w, `{"error_code":"REFUND_IN_PROGRESS"}`)
+			return
+		}
+		var e refundEntry
+		json.NewDecoder(r.Body).Decode(&e)
+		e.Status = "PENDING"
+		list = append(list, e)
+		fmt.Fprint(w, `{"business_id":"secret-1","status":"PENDING"}`)
+	})
+	got, err := loseRefund(context.Background(), client, host, "key-1", "py-1", waits{gap: time.Millisecond, poll: time.Millisecond, tries: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Refund.StatusCode != 0 || got.Refund.Error == "" || got.Dropped.StatusCode != http.StatusOK || got.Other.StatusCode != http.StatusBadRequest {
+		t.Errorf("refund %+v, dropped %d, other %d", got.Refund, got.Dropped.StatusCode, got.Other.StatusCode)
+	}
+	if len(got.Lists) != 4 || got.Lists[0].Lost != "" || got.Lists[2].Lost != "PENDING" || got.Lists[3].Lost != "SUCCEEDED" || got.Lists[3].Other != "" || got.Returned != refundAmount {
+		t.Errorf("lists %+v, returned %d", got.Lists, got.Returned)
+	}
+	saved, err := json.Marshal(got)
+	if err != nil || strings.Contains(string(saved), "secret-1") {
+		t.Errorf("fixture %s, %v", saved, err)
 	}
 }
