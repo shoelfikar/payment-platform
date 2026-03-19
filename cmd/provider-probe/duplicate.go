@@ -144,7 +144,12 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 	}
 	var err error
 	if p.pay != nil {
-		if d.Pays, err = follow(p.pay); err != nil {
+		if slices.Contains(wallets, method) {
+			err = payWallets(ctx, client, p, secrets, method, ids, d.Creates)
+		} else {
+			d.Pays, err = follow(p.pay)
+		}
+		if err != nil {
 			return d, err
 		}
 		// The sandbox settles a simulated payment in the background.
@@ -167,6 +172,19 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 		}
 	}
 	return d, nil
+}
+
+var wallets = []string{"ovo", "dana", "shopeepay"}
+
+// payWallets pays every payment once, as a customer who opens each link would.
+func payWallets(ctx context.Context, client *http.Client, p provider, secrets []string, method string, ids []string, creates []fixture) error {
+	for _, id := range ids {
+		i := slices.IndexFunc(creates, func(f fixture) bool { got, _ := payment(f); return got == id })
+		if err := payInSandbox(ctx, client, p, secrets, method, id, creates[i].raw); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func paymentLabel(i int) string { return fmt.Sprintf("payment-%d", i+1) }
