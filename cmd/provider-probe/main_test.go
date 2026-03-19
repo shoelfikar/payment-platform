@@ -148,3 +148,15 @@ func TestDokuCheckSum(t *testing.T) {
 		t.Errorf("check_sum = %v, want %s", got, want)
 	}
 }
+
+func TestDokuSnapMethods(t *testing.T) {
+	for method, field := range map[string]string{"qris": "partnerReferenceNo", "va": "trxId", "dana": "partnerReferenceNo", "shopeepay": "partnerReferenceNo"} {
+		c := doku("", []string{"BRN-1", "SK-1"}, method, "INV-1")
+		if c.snap == nil || c.snap.partnerID != "BRN-1" || c.snap.channelID != "H2H" || c.body[field] != "INV-1" {
+			t.Errorf("%s: snap = %v, %s = %v", method, c.snap, field, c.body[field])
+		}
+	}
+	if doku("", []string{"BRN-1", "SK-1"}, "ovo", "INV-1").snap != nil {
+		t.Error("OVO must not use SNAP")
+	}
+}

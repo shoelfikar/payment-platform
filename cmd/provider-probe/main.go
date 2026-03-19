@@ -47,7 +47,7 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)*"`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|merchantId|terminalId|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)+"`)
 	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 

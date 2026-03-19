@@ -45,12 +45,12 @@ func TestSnapHeaders(t *testing.T) {
 		}
 		w.Write([]byte(answer))
 	})
-	s := snap{tokenURL: url, clientID: "id-1", secret: "secret-1", partnerID: "partner-1", keyFile: file}
+	s := snap{tokenURL: url, clientID: "id-1", secret: "secret-1", partnerID: "partner-1", channelID: "H2H", keyFile: file}
 	h, err := s.headers(context.Background(), client, "/v1.0/debit", []byte("{}"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h["Authorization"] != "Bearer token-1" || h["X-PARTNER-ID"] != "partner-1" ||
+	if h["Authorization"] != "Bearer token-1" || h["X-PARTNER-ID"] != "partner-1" || h["CHANNEL-ID"] != "H2H" ||
 		h["X-SIGNATURE"] != snapSignature("secret-1", "/v1.0/debit", "token-1", []byte("{}"), h["X-TIMESTAMP"]) {
 		t.Errorf("unexpected headers: %v", h)
 	}
