@@ -21,7 +21,7 @@ import (
 
 const (
 	fixtureDir = "experiments/fixtures"
-	usage      = "usage: provider-probe create|duplicate|lost|refund|refund-lost|verify xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
+	usage      = "usage: provider-probe create|duplicate|lost|cancel|refund|refund-lost|verify xendit|midtrans|doku [qris|va|ovo|dana|shopeepay]..."
 
 	// Xendit allows 60 requests per minute per endpoint in test mode. The
 	// others do not publish a limit, so all use 1.2 s, which gives 50.
@@ -163,7 +163,7 @@ func save(path string, f any) error {
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "refund", "refund-lost", "verify"}, os.Args[1]) {
+	if len(os.Args) < 3 || !slices.Contains([]string{"create", "duplicate", "lost", "cancel", "refund", "refund-lost", "verify"}, os.Args[1]) {
 		log.Fatal(usage)
 	}
 	p, err := findProvider(os.Args[2])
@@ -190,6 +190,9 @@ func main() {
 		return
 	case "lost":
 		runLost(client, p, secrets, methods)
+		return
+	case "cancel":
+		runCancel(client, p, secrets, methods)
 		return
 	case "refund":
 		runRefund(client, p, secrets, methods)
