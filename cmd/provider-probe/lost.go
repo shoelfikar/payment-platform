@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -34,7 +35,7 @@ type lostFlow struct {
 	Webhooks []webhook `json:"webhooks,omitempty"`
 
 	reference string
-	id        string // the provider's ID, known from the proxy only
+	id        string // the ID in a lookup answer, known from the proxy or from us
 }
 
 // dropped is the answer that only the proxy saw.
@@ -93,9 +94,18 @@ func payInSandbox(ctx context.Context, client *http.Client, p provider, secrets 
 		VA []struct {
 			Number string `json:"va_number"`
 		} `json:"va_numbers"`
+		DokuVA struct {
+			Number string `json:"virtualAccountNo"`
+		} `json:"virtualAccountData"`
+		DokuLink string `json:"webRedirectUrl"`
 	}
 	if err := json.Unmarshal(created, &r); err != nil {
 		return err
+	}
+	if p.name == "doku" {
+		// Its simulators are web pages only, so a person has to pay.
+		fmt.Fprintln(os.Stderr, "PAY NOW:", method, strings.TrimSpace(r.DokuVA.Number)+r.DokuLink)
+		return nil
 	}
 	// The QRIS simulator answers "merchant not found" for this account.
 	if len(r.VA) == 0 || len(r.VA[0].Number) < 6 {
@@ -200,6 +210,10 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 			return err
 		}
 		c := p.build(proxy.proxyURL, secrets, method, f.reference)
+		if c.snap != nil {
+			// The proxy would throw the token away too.
+			c.snap.tokenURL = strings.Replace(c.snap.tokenURL, proxy.proxyURL, p.host, 1)
+		}
 		if expire {
 			p.expireSoon(c.body)
 		}
@@ -213,6 +227,9 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 		f.id, _ = payment(fixture{raw: f.Dropped.raw})
 		if f.id == "" {
 			return fmt.Errorf("the provider made no payment, HTTP %d", f.Dropped.StatusCode)
+		}
+		if p.statusByExternalID {
+			f.id = f.Create.ExternalID
 		}
 		_, err = find(f, "created")
 		return err
@@ -278,12 +295,15 @@ func statuses(raw []byte) []string {
 		Data     []struct {
 			Status string `json:"status"`
 		} `json:"data"`
+		Doku struct {
+			Status string `json:"status"`
+		} `json:"transaction"`
 	}
 	// A body that is not an object holds no payment.
 	_ = json.Unmarshal(raw, &r)
 	out := []string{}
-	if r.Midtrans != "" {
-		out = append(out, r.Midtrans)
+	if one := r.Midtrans + r.Doku.Status; one != "" {
+		out = append(out, one)
 	}
 	for _, d := range r.Data {
 		out = append(out, d.Status)

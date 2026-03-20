@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/hmac"
@@ -17,6 +18,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sync"
 	"time"
 )
 
@@ -29,7 +31,16 @@ type snap struct {
 	partnerID string
 	channelID string
 	keyFile   string
+	// externalID is sent as X-EXTERNAL-ID. Empty means a new one per request.
+	externalID string
 }
+
+// snapTokens keeps one token per address, so a run stays under the rate limit.
+// shortcut: tokens are never renewed, so a run must end within 15 minutes.
+var snapTokens = struct {
+	sync.Mutex
+	byURL map[string]string
+}{byURL: map[string]string{}}
 
 const snapTime = "2006-01-02T15:04:05-07:00"
 
@@ -56,6 +67,11 @@ func readKey(path string) (*rsa.PrivateKey, error) {
 }
 
 func (s snap) token(ctx context.Context, client *http.Client, timestamp string) (string, error) {
+	snapTokens.Lock()
+	defer snapTokens.Unlock()
+	if token := snapTokens.byURL[s.tokenURL]; token != "" {
+		return token, nil
+	}
 	key, err := readKey(s.keyFile)
 	if err != nil {
 		return "", err
@@ -88,6 +104,7 @@ func (s snap) token(ctx context.Context, client *http.Client, timestamp string) 
 	if body.Token == "" {
 		return "", fmt.Errorf("no token, HTTP %d: %s", res.StatusCode, body.Message)
 	}
+	snapTokens.byURL[s.tokenURL] = body.Token
 	return body.Token, nil
 }
 
@@ -112,7 +129,7 @@ func (s snap) headers(ctx context.Context, client *http.Client, path string, bod
 		"X-TIMESTAMP":   timestamp,
 		"X-SIGNATURE":   snapSignature(s.secret, path, token, body, timestamp),
 		"X-PARTNER-ID":  s.partnerID,
-		"X-EXTERNAL-ID": rand.Text(),
+		"X-EXTERNAL-ID": cmp.Or(s.externalID, rand.Text()),
 		"CHANNEL-ID":    s.channelID,
 	}, nil
 }

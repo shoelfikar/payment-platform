@@ -112,3 +112,51 @@ func TestWorstKeepsTheRoundWithMostPayments(t *testing.T) {
 		t.Errorf("%d lookups, found %q", len(d.Statuses), d.FoundByReference)
 	}
 }
+
+// DOKU knows a payment by the X-EXTERNAL-ID, and by our reference it shows the
+// last one only.
+func TestDuplicateFollowsTheExternalID(t *testing.T) {
+	var mu sync.Mutex
+	var made []string
+	url, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		id := r.Header.Get("X-EXTERNAL-ID")
+		if r.Method == http.MethodPost && slices.Contains(made, id) {
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"responseMessage":"Conflict"}`)
+			return
+		}
+		if r.Method == http.MethodPost {
+			made = append(made, id)
+			fmt.Fprintf(w, `{"virtualAccountData":{"virtualAccountNo":"   %d"}}`, len(made))
+			return
+		}
+		if id = strings.TrimPrefix(r.URL.Path, "/status/"); strings.HasPrefix(id, "f1-") {
+			id = made[len(made)-1]
+		}
+		fmt.Fprintf(w, `{"transaction":{"status":"PENDING","original_request_id":%q}}`, id)
+	})
+	snapTokens.byURL[url] = "token-1"
+	p := provider{
+		host: url,
+		build: func(host string, _ []string, _, reference string) call {
+			return call{url: host, body: map[string]any{"ref": reference}, snap: &snap{tokenURL: host, clientID: "id", secret: "s", partnerID: "p"}}
+		},
+		status:             func(host string, _ []string, id string) call { return call{url: host + "/status/" + id} },
+		statusByReference:  true,
+		statusByExternalID: true,
+	}
+	for _, c := range []struct {
+		sameID bool
+		want   string
+	}{{false, "map[payment-1:PENDING payment-2:PENDING] payment-2"}, {true, "map[payment-1:PENDING] payment-1"}} {
+		d, err := duplicate(context.Background(), client, p, nil, "va", scenario{Copies: 2, IdempotencyKey: c.sameID}, time.Millisecond)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := fmt.Sprint(d.FinalStatus, " ", d.FoundByReference); got != c.want {
+			t.Errorf("same ID %t: %s, want %s", c.sameID, got, c.want)
+		}
+	}
+}

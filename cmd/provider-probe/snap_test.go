@@ -56,6 +56,7 @@ func TestSnapHeaders(t *testing.T) {
 	}
 
 	answer = `{"responseMessage":"Unauthorized"}`
+	s.tokenURL = url + "/other" // the first token is kept
 	if _, err := s.headers(context.Background(), client, "/", nil); err == nil {
 		t.Error("a refused token was accepted")
 	}

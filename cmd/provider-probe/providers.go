@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -42,6 +45,9 @@ type provider struct {
 	pay    func(host string, secrets []string, id string) call
 	// statusByReference is set when status also accepts our own reference.
 	statusByReference bool
+	// statusByExternalID is set when status wants the X-EXTERNAL-ID that we sent
+	// instead of the ID of the provider.
+	statusByExternalID bool
 	// find lists the ways to look for a payment by our own reference. The first
 	// one also shows unpaid payments.
 	find []lookup
@@ -146,9 +152,19 @@ var providers = []provider{
 		},
 		build: doku,
 		// The answer to an OVO payment waits up to 70 s for the customer.
-		timeout:    90 * time.Second,
-		webhookKey: "DOKU_SECRET_KEY",
-		verify:     dokuWebhook,
+		timeout: 90 * time.Second,
+		status:  dokuStatus,
+		// The reference finds one payment only. The X-EXTERNAL-ID finds each one,
+		// until DOKU drops the duplicates of a wallet some minutes later.
+		statusByReference:  true,
+		statusByExternalID: true,
+		find:               []lookup{{"orders/v1/status", dokuStatus}},
+		expireSoon: func(body map[string]any) {
+			body["expiredDate"] = time.Now().Add(time.Minute).In(jakarta).Format(snapTime)
+		},
+		fixedExpiry: wallets,
+		webhookKey:  "DOKU_SECRET_KEY",
+		verify:      dokuWebhook,
 	},
 }
 
@@ -310,6 +326,21 @@ func doku(host string, secrets []string, method, reference string) call {
 		wallet("EMONEY_SHOPEE_PAY_SNAP")
 	}
 	return c
+}
+
+// dokuStatus takes our reference or an X-EXTERNAL-ID. The SNAP status API is
+// not used, because it cannot find a VA whose number we never received.
+// https://developers.doku.com/get-started-with-doku-api/check-status-api/non-snap
+func dokuStatus(host string, secrets []string, id string) call {
+	path, request, at := "/orders/v1/status/"+id, rand.Text(), time.Now().UTC().Format(time.RFC3339)
+	mac := hmac.New(sha256.New, []byte(secrets[1]))
+	fmt.Fprintf(mac, "Client-Id:%s\nRequest-Id:%s\nRequest-Timestamp:%s\nRequest-Target:%s", secrets[0], request, at, path)
+	return call{url: host + path, headers: map[string]string{
+		"Client-Id":         secrets[0],
+		"Request-Id":        request,
+		"Request-Timestamp": at,
+		"Signature":         "HMACSHA256=" + base64.StdEncoding.EncodeToString(mac.Sum(nil)),
+	}}
 }
 
 // https://developers.doku.com/accept-payments/direct-api/non-snap/e-wallet/ovo-push-payment
