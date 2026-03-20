@@ -160,6 +160,10 @@ func newLoser(host string) (*loser, error) {
 // send returns what the caller saw and what the provider answered. The call
 // must use proxyURL as its host.
 func (l *loser) send(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, dropped, error) {
+	if c.snap != nil {
+		// The proxy would throw the token away too.
+		c.snap.tokenURL = strings.Replace(c.snap.tokenURL, l.proxyURL, l.host, 1)
+	}
 	f, err := send(ctx, client, c, secrets, gap)
 	if err != nil {
 		return f, dropped{}, err
@@ -210,10 +214,6 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 			return err
 		}
 		c := p.build(proxy.proxyURL, secrets, method, f.reference)
-		if c.snap != nil {
-			// The proxy would throw the token away too.
-			c.snap.tokenURL = strings.Replace(c.snap.tokenURL, proxy.proxyURL, p.host, 1)
-		}
 		if expire {
 			p.expireSoon(c.body)
 		}

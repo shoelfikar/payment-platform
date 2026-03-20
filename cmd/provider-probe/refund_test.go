@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+func xenditAt(host string) provider {
+	p, _ := findProvider("xendit")
+	p.host = host
+	return p
+}
+
 // The fake provider refuses a refund while another one is pending, as Xendit
 // does. A refund becomes final when the list is read a second time.
 func TestRefundAddsUpWhatWentBack(t *testing.T) {
@@ -58,7 +64,7 @@ func TestRefundAddsUpWhatWentBack(t *testing.T) {
 		})
 		s := refundScenarios[tt.scenario]
 		w := waits{gap: time.Millisecond, poll: time.Millisecond, tries: 5}
-		got, err := refund(context.Background(), client, host, "key-1", "py-1", s, w)
+		got, err := refund(context.Background(), client, xenditAt(host), []string{"key-1"}, "qris", "py-1", s, w)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,6 +81,43 @@ func TestReturnedIgnoresOtherRefunds(t *testing.T) {
 		if err != nil || returned(list, "a") != 3000 {
 			t.Errorf("returned = %d, %v", returned(list, "a"), err)
 		}
+	}
+}
+
+func TestReadRefundsFromDoku(t *testing.T) {
+	list, err := readRefunds([]byte(`{"refundHistory":[
+		{"partnerRefundNo":"a","refundStatus":"00","refundAmount":{"value":"500.00","currency":"IDR"}},
+		{"partnerRefundNo":"a","refundStatus":"06","refundAmount":{"value":"500.00","currency":"IDR"}}]}`))
+	if err != nil || len(list) != 2 || returned(list, "a") != 500 {
+		t.Errorf("list %+v, %v", list, err)
+	}
+	if list, err := readRefunds([]byte(`{"responseCode":"2005500"}`)); err != nil || len(list) != 0 {
+		t.Errorf("a payment without refunds gave %+v, %v", list, err)
+	}
+}
+
+func TestDokuPaymentIsRefundedByReference(t *testing.T) {
+	var reference string
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			fmt.Fprint(w, `{"referenceNo":"doku-1"}`)
+			return
+		}
+		fmt.Fprint(w, `{"transaction":{"status":"SUCCESS"}}`)
+	})
+	p := provider{
+		name:              "doku",
+		host:              host,
+		statusByReference: true,
+		build: func(host string, _ []string, _, ref string) call {
+			reference = ref
+			return call{url: host, body: map[string]any{}}
+		},
+		status: func(host string, _ []string, _ string) call { return call{url: host} },
+	}
+	id, err := paidPayment(context.Background(), client, p, nil, "dana", waits{tries: 1})
+	if err != nil || id == "" || id != reference {
+		t.Errorf("id = %q, want %q, %v", id, reference, err)
 	}
 }
 
@@ -143,14 +186,14 @@ func TestLoseRefundFindsItInTheList(t *testing.T) {
 		list = append(list, e)
 		fmt.Fprint(w, `{"business_id":"secret-1","status":"PENDING"}`)
 	})
-	got, err := loseRefund(context.Background(), client, host, "key-1", "py-1", waits{gap: time.Millisecond, poll: time.Millisecond, tries: 3})
+	got, err := loseRefund(context.Background(), client, xenditAt(host), []string{"key-1"}, "qris", "py-1", waits{gap: time.Millisecond, poll: time.Millisecond, tries: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got.Refund.StatusCode != 0 || got.Refund.Error == "" || got.Dropped.StatusCode != http.StatusOK || got.Other.StatusCode != http.StatusBadRequest {
 		t.Errorf("refund %+v, dropped %d, other %d", got.Refund, got.Dropped.StatusCode, got.Other.StatusCode)
 	}
-	if len(got.Lists) != 4 || got.Lists[0].Lost != "" || got.Lists[2].Lost != "PENDING" || got.Lists[3].Lost != "SUCCEEDED" || got.Lists[3].Other != "" || got.Returned != refundAmount {
+	if len(got.Lists) != 4 || got.Lists[0].Lost != "" || got.Lists[2].Lost != "PENDING" || got.Lists[3].Lost != "SUCCEEDED" || got.Lists[3].Other != "" || got.Returned != 3000 {
 		t.Errorf("lists %+v, returned %d", got.Lists, got.Returned)
 	}
 	saved, err := json.Marshal(got)
