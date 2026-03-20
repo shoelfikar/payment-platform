@@ -115,7 +115,8 @@ func TestStatusesReadsBothProviders(t *testing.T) {
 		`{"transaction_status":"pending"}`:               "[pending]",
 		`{"data":[]}`:                                    "[]",
 		`{"data":[{"status":"PENDING"},{"status":"X"}]}`: "[PENDING X]",
-		"<html>": "[]",
+		`{"transaction":{"status":"PENDING"}}`:           "[PENDING]",
+		"<html>":                                         "[]",
 	} {
 		if got := fmt.Sprint(statuses([]byte(body))); got != want {
 			t.Errorf("statuses(%s) = %s, want %s", body, got, want)

@@ -17,10 +17,11 @@ import (
 // scenario sends one reference several times. A burst has more copies than a
 // retry, because two copies rarely overlap at the provider.
 type scenario struct {
-	Name           string `json:"name"`
-	Copies         int    `json:"copies"`
-	Concurrent     bool   `json:"concurrent"`
-	IdempotencyKey bool   `json:"idempotency_key"`
+	Name       string `json:"name"`
+	Copies     int    `json:"copies"`
+	Concurrent bool   `json:"concurrent"`
+	// IdempotencyKey repeats the Idempotency-Key, or the X-EXTERNAL-ID in SNAP.
+	IdempotencyKey bool `json:"idempotency_key"`
 	// Rounds repeats a scenario whose result depends on timing.
 	Rounds int `json:"rounds"`
 }
@@ -58,10 +59,20 @@ func payment(f fixture) (id, status string) {
 		XenditStatus   string `json:"status"`
 		Midtrans       string `json:"transaction_id"`
 		MidtransStatus string `json:"transaction_status"`
+		// DOKU names the payment in the create answer. Its status answer has our
+		// X-EXTERNAL-ID instead.
+		Wallet string `json:"referenceNo"`
+		VA     struct {
+			Number string `json:"virtualAccountNo"`
+		} `json:"virtualAccountData"`
+		Doku struct {
+			ID     string `json:"original_request_id"`
+			Status string `json:"status"`
+		} `json:"transaction"`
 	}
 	// A body that is not an object names no payment.
 	_ = json.Unmarshal(f.raw, &r)
-	return r.Xendit + r.Midtrans, r.XenditStatus + r.MidtransStatus
+	return r.Xendit + r.Midtrans + r.Wallet + strings.TrimSpace(r.VA.Number) + r.Doku.ID, r.XenditStatus + r.MidtransStatus + r.Doku.Status
 }
 
 // worst runs every round and returns the one that made the most payments.
@@ -90,7 +101,9 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 	d := duplicateFixture{Scenario: s, FinalStatus: map[string]string{}, Creates: make([]fixture, s.Copies)}
 	reference := "f1-" + method + "-" + rand.Text()
 	c := p.build(p.host, secrets, method, reference)
-	if s.IdempotencyKey {
+	if s.IdempotencyKey && c.snap != nil {
+		c.snap.externalID = rand.Text()
+	} else if s.IdempotencyKey {
 		c.headers = maps.Clone(c.headers)
 		if c.headers == nil {
 			c.headers = map[string]string{}
@@ -116,15 +129,20 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 		return d, err
 	}
 
-	var ids []string
+	// ids holds the ID of the provider, keys what the status API wants.
+	var ids, keys []string
 	for _, f := range d.Creates {
 		id, _ := payment(f)
-		label := ""
+		name, label := id, ""
 		if id != "" {
 			if !slices.Contains(ids, id) {
 				ids = append(ids, id)
+				if p.statusByExternalID {
+					id = f.ExternalID
+				}
+				keys = append(keys, id)
 			}
-			label = paymentLabel(slices.Index(ids, id))
+			label = paymentLabel(slices.Index(ids, name))
 		}
 		d.CreatedPayments = append(d.CreatedPayments, label)
 	}
@@ -132,7 +150,7 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 	// follow calls the provider once per payment and hides the ID in the URL.
 	follow := func(build func(host string, secrets []string, id string) call) ([]fixture, error) {
 		var out []fixture
-		for i, id := range ids {
+		for i, id := range keys {
 			f, err := send(ctx, client, build(p.host, secrets, id), secrets, gap)
 			if err != nil {
 				return out, err
@@ -167,8 +185,8 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 			return d, err
 		}
 		d.Statuses = append(d.Statuses, f)
-		if id, _ := payment(f); slices.Contains(ids, id) {
-			d.FoundByReference = paymentLabel(slices.Index(ids, id))
+		if id, _ := payment(f); slices.Contains(keys, id) {
+			d.FoundByReference = paymentLabel(slices.Index(keys, id))
 		}
 	}
 	return d, nil

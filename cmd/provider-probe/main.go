@@ -30,9 +30,11 @@ const (
 
 // fixture is published, so it must not hold a key or account details.
 type fixture struct {
-	SentAt     time.Time         `json:"sent_at"`
-	DurationMS int64             `json:"duration_ms"`
-	URL        string            `json:"url"`
+	SentAt     time.Time `json:"sent_at"`
+	DurationMS int64     `json:"duration_ms"`
+	URL        string    `json:"url"`
+	// ExternalID is the X-EXTERNAL-ID of a SNAP request.
+	ExternalID string            `json:"external_id,omitempty"`
 	Request    json.RawMessage   `json:"request,omitempty"`
 	Error      string            `json:"error,omitempty"`
 	StatusCode int               `json:"status_code,omitempty"`
@@ -47,7 +49,7 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|merchantId|terminalId|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo)"\s*:\s*)"(?:[^"\\]|\\.)+"`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|merchantId|terminalId|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo|approval_code|sub_merchant_id|store_ext_id|merchant_ext_id)"\s*:\s*)"(?:[^"\\]|\\.)+"`)
 	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
@@ -98,6 +100,7 @@ func send(ctx context.Context, client *http.Client, c call, secrets []string, ga
 		for k, v := range signed {
 			req.Header.Set(k, v)
 		}
+		f.ExternalID = signed["X-EXTERNAL-ID"]
 	}
 	if c.user != "" {
 		req.SetBasicAuth(c.user, "")
