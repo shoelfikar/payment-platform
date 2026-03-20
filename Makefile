@@ -29,8 +29,9 @@ vuln:
 # Example: make probe PROVIDER=midtrans METHODS="qris va"
 # ACTION=duplicate sends the same reference several times.
 # ACTION=lost drops the create response, then looks for the payment.
-# ACTION=refund sends the same partial refund several times, Xendit only.
-# ACTION=refund-lost drops the refund response, then looks for it, Xendit only.
+# ACTION=cancel cancels an unpaid and a paid payment, not for DOKU.
+# ACTION=refund sends the same partial refund several times, not for Midtrans.
+# ACTION=refund-lost drops the refund response, then looks for it, not for Midtrans.
 # ACTION=verify checks the stored webhooks again, without a new payment.
 ACTION ?= create
 probe:

@@ -43,6 +43,8 @@ type provider struct {
 	// customer payment and is nil where the provider has no API for that.
 	status func(host string, secrets []string, id string) call
 	pay    func(host string, secrets []string, id string) call
+	// cancel closes an unpaid payment. Its body is empty.
+	cancel func(host string, secrets []string, id string) call
 	// statusByReference is set when status also accepts our own reference.
 	statusByReference bool
 	// statusByExternalID is set when status wants the X-EXTERNAL-ID that we sent
@@ -90,6 +92,10 @@ var providers = []provider{
 		pay: func(host string, secrets []string, id string) call {
 			return call{url: host + "/v3/payment_requests/" + id + "/simulate", headers: xenditVersion, user: secrets[0], body: map[string]any{"amount": amount}}
 		},
+		// https://docs.xendit.co/apidocs/cancel-payment-request
+		cancel: func(host string, secrets []string, id string) call {
+			return call{url: host + "/v3/payment_requests/" + id + "/cancel", headers: xenditVersion, user: secrets[0], body: map[string]any{}}
+		},
 		// v3 has no lookup by reference. The older list also returns v3 payments.
 		find: []lookup{
 			{"payment_requests", func(host string, secrets []string, reference string) call {
@@ -130,6 +136,10 @@ var providers = []provider{
 		timeout: 30 * time.Second,
 		status: func(host string, secrets []string, id string) call {
 			return call{url: host + "/v2/" + id + "/status", user: secrets[0]}
+		},
+		// https://docs.midtrans.com/reference/cancel-transaction
+		cancel: func(host string, secrets []string, id string) call {
+			return call{url: host + "/v2/" + id + "/cancel", user: secrets[0], body: map[string]any{}}
 		},
 		statusByReference: true,
 		find: []lookup{{"status", func(host string, secrets []string, reference string) call {
