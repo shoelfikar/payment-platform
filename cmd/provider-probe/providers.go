@@ -61,6 +61,8 @@ type provider struct {
 	// webhookKey names the variable that holds the key for verify.
 	webhookKey string
 	verify     func(key string, headers map[string][]string, raw []byte) bool
+	// refunds is nil where the sandbox cannot pay a method that has refunds.
+	refunds *refundAPI
 }
 
 type lookup struct {
@@ -110,6 +112,7 @@ var providers = []provider{
 		fixedExpiry: wallets,
 		webhookKey:  "XENDIT_WEBHOOK_TOKEN",
 		verify:      xenditWebhook,
+		refunds:     &refundAPI{amount: 3000, excess: 5000, scenarios: refundScenarios, create: xenditRefund, list: xenditRefunds},
 	},
 	{
 		name:    "midtrans",
@@ -165,6 +168,7 @@ var providers = []provider{
 		fixedExpiry: wallets,
 		webhookKey:  "DOKU_SECRET_KEY",
 		verify:      dokuWebhook,
+		refunds:     &refundAPI{amount: 500, excess: 9800, scenarios: dokuRefundScenarios, onePayment: true, create: dokuRefund, list: dokuRefunds},
 	},
 }
 
@@ -266,31 +270,37 @@ func midtransDana(secrets []string, reference string) call {
 	}
 }
 
-// OVO is the only method here that does not use SNAP.
-func doku(host string, secrets []string, method, reference string) call {
-	if method == "ovo" {
-		return dokuOVO(host, secrets, reference)
-	}
-	total := map[string]any{"value": fmt.Sprintf("%d.00", amount), "currency": "IDR"}
-	c := call{snap: &snap{
+var dokuWallets = map[string]string{"dana": "EMONEY_DANA_SNAP", "shopeepay": "EMONEY_SHOPEE_PAY_SNAP"}
+
+func dokuSnap(host string, secrets []string) *snap {
+	return &snap{
 		tokenURL:  host + "/authorization/v1/access-token/b2b",
 		clientID:  secrets[0],
 		secret:    secrets[1],
 		partnerID: secrets[0],
 		channelID: "H2H",
 		keyFile:   ".secrets/doku_private.pem",
-	}}
+	}
+}
+
+// OVO is the only method here that does not use SNAP.
+func doku(host string, secrets []string, method, reference string) call {
+	if method == "ovo" {
+		return dokuOVO(host, secrets, reference)
+	}
+	total := map[string]any{"value": fmt.Sprintf("%d.00", amount), "currency": "IDR"}
+	c := call{snap: dokuSnap(host, secrets)}
 	// https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/e-wallet
 	// The page shows urlParam as an object, but the sandbox only accepts a list.
 	// It also calls orderTitle optional, but the sandbox requires it for DANA.
-	wallet := func(channel string) {
+	wallet := func() {
 		c.url = host + "/direct-debit/core/v1/debit/payment-host-to-host"
 		c.body = map[string]any{
 			"partnerReferenceNo": reference,
 			"pointOfInitiation":  "mweb",
 			"urlParam":           []any{map[string]any{"url": "https://example.com/return", "type": "PAY_RETURN", "isDeepLink": "N"}},
 			"amount":             total,
-			"additionalInfo":     map[string]any{"channel": channel, "orderTitle": "Test order"},
+			"additionalInfo":     map[string]any{"channel": dokuWallets[method], "orderTitle": "Test order"},
 		}
 	}
 	switch method {
@@ -320,10 +330,8 @@ func doku(host string, secrets []string, method, reference string) call {
 			"expiredDate":           time.Now().Add(24 * time.Hour).In(jakarta).Format(snapTime),
 			"additionalInfo":        map[string]any{"channel": "VIRTUAL_ACCOUNT_BCA"},
 		}
-	case "dana":
-		wallet("EMONEY_DANA_SNAP")
-	case "shopeepay":
-		wallet("EMONEY_SHOPEE_PAY_SNAP")
+	case "dana", "shopeepay":
+		wallet()
 	}
 	return c
 }

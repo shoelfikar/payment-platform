@@ -49,7 +49,7 @@ type fixture struct {
 // holds the merchant's name and city, and anyone who has the transaction_id can
 // open its image.
 var (
-	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|merchantId|terminalId|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo|approval_code|sub_merchant_id|store_ext_id|merchant_ext_id)"\s*:\s*)"(?:[^"\\]|\\.)+"`)
+	accountFields = regexp.MustCompile(`("(?:business_id|display_name|customer_name|payer_name|account_name|description|merchant_id|merchantId|terminalId|store_code|mid|tid|ovo_account_name|check_sum|signature_key|token|qr_string|qrContent|transaction_id|referenceNo|originalReferenceNo|approval_code|sub_merchant_id|store_ext_id|merchant_ext_id)"\s*:\s*)"(?:[^"\\]|\\.)+"`)
 	urlTokens     = regexp.MustCompile(`([?&](?:token|tref)=|/v[0-9]+/qris/)[^"&\\]+`)
 )
 
@@ -308,18 +308,12 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 }
 
 func runLostRefund(client *http.Client, p provider, secrets, methods []string) {
-	if p.name != "xendit" {
-		log.Fatalf("refund-lost does not support %s yet", p.name)
-	}
-	ctx, w := context.Background(), waits{gap: requestGap, poll: 2 * time.Second, tries: 15}
+	pay, w := payForRefunds(client, p, secrets)
+	ctx := context.Background()
 	for _, m := range methods {
 		var rounds []lostRefund
 		for range 3 {
-			id, err := paidPayment(ctx, client, p, secrets, m, w)
-			if err != nil {
-				log.Fatal(m, ": ", err)
-			}
-			r, err := loseRefund(ctx, client, p.host, secrets[0], id, w)
+			r, err := loseRefund(ctx, client, p, secrets, m, pay(m), w)
 			if err != nil {
 				log.Fatal(m, ": ", err)
 			}
@@ -335,22 +329,42 @@ func runLostRefund(client *http.Client, p provider, secrets, methods []string) {
 	}
 }
 
-func runRefund(client *http.Client, p provider, secrets, methods []string) {
-	// shortcut: Xendit only, add Midtrans when its sandbox can pay a refundable method.
-	if p.name != "xendit" {
-		log.Fatalf("refund does not support %s yet", p.name)
+// payForRefunds returns a function that gives the ID of a paid payment.
+func payForRefunds(client *http.Client, p provider, secrets []string) (func(method string) string, waits) {
+	// shortcut: no Midtrans, add it when its sandbox can pay a refundable method.
+	if p.refunds == nil {
+		log.Fatalf("%s has no refunds here yet", p.name)
 	}
-	ctx, w := context.Background(), waits{gap: requestGap, poll: 2 * time.Second, tries: 15}
+	w := waits{gap: requestGap, poll: 2 * time.Second, tries: 15}
+	paid := map[string]string{}
+	return func(method string) string {
+		if id := paid[method]; id != "" {
+			return id
+		}
+		pw := w
+		if p.refunds.onePayment {
+			pw.tries = 60 // about 3 minutes for a person to pay
+		}
+		id, err := paidPayment(context.Background(), client, p, secrets, method, pw)
+		if err != nil {
+			log.Fatal(method, ": ", err)
+		}
+		if p.refunds.onePayment {
+			paid[method] = id
+		}
+		return id
+	}, w
+}
+
+func runRefund(client *http.Client, p provider, secrets, methods []string) {
+	pay, w := payForRefunds(client, p, secrets)
+	ctx := context.Background()
 	for _, m := range methods {
-		for _, s := range refundScenarios {
+		for _, s := range p.refunds.scenarios {
 			var worst refundFixture
 			var counts []int
 			for range s.Rounds {
-				id, err := paidPayment(ctx, client, p, secrets, m, w)
-				if err != nil {
-					log.Fatal(m, ": ", err)
-				}
-				r, err := refund(ctx, client, p.host, secrets[0], id, s, w)
+				r, err := refund(ctx, client, p, secrets, m, pay(m), s, w)
 				if err != nil {
 					log.Fatal(m, ": ", err)
 				}

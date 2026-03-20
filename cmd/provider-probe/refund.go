@@ -11,16 +11,23 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const (
-	refundAmount = 3000
-	// Two refunds leave 4000 of the payment, so this one must be refused.
-	excessAmount = 5000
-)
+// refundAPI is how one provider sends and lists refunds.
+type refundAPI struct {
+	// excess is more than what is left after the refunds of one scenario.
+	amount, excess int
+	scenarios      []scenario
+	// onePayment uses one payment for everything, because a person has to pay it.
+	onePayment bool
+	create     func(host string, secrets []string, method, paymentID, reference string, amount int) call
+	list       func(host string, secrets []string, paymentID string) call
+}
 
 // A retry is sent after the first refund is final, because Xendit refuses it
 // before that.
@@ -45,6 +52,10 @@ type refundFixture struct {
 	Excess *fixture `json:"excess,omitempty"`
 }
 
+// DOKU also reads the X-EXTERNAL-ID, so its burst runs with and without it.
+var dokuRefundScenarios = append(refundScenarios[:len(refundScenarios):len(refundScenarios)],
+	scenario{Name: "concurrent-key", Copies: 5, Concurrent: true, IdempotencyKey: true, Rounds: 3})
+
 type refundEntry struct {
 	Reference string `json:"reference_id"`
 	Status    string `json:"status"`
@@ -58,9 +69,29 @@ func readRefunds(raw []byte) ([]refundEntry, error) {
 	}
 	var wrapped struct {
 		Data []refundEntry `json:"data"`
+		Doku []struct {
+			Reference string `json:"partnerRefundNo"`
+			Status    string `json:"refundStatus"`
+			Amount    struct {
+				Value string `json:"value"`
+			} `json:"refundAmount"`
+		} `json:"refundHistory"`
 	}
-	err := json.Unmarshal(raw, &wrapped)
-	return wrapped.Data, err
+	if err := json.Unmarshal(raw, &wrapped); err != nil {
+		return nil, err
+	}
+	for _, d := range wrapped.Doku {
+		value, err := strconv.ParseFloat(d.Amount.Value, 64)
+		if err != nil {
+			return nil, err
+		}
+		// SNAP calls a finished refund 00. Another code stays as it is.
+		if d.Status == "00" {
+			d.Status = "SUCCEEDED"
+		}
+		wrapped.Data = append(wrapped.Data, refundEntry{d.Reference, d.Status, int(value)})
+	}
+	return wrapped.Data, nil
 }
 
 // returned adds up what went back for one reference.
@@ -74,8 +105,8 @@ func returned(list []refundEntry, reference string) int {
 	return sum
 }
 
-func xenditRefund(host, key, paymentID, reference string, amount int) call {
-	return call{url: host + "/v3/refunds", headers: xenditVersion, user: key, body: map[string]any{
+func xenditRefund(host string, secrets []string, _, paymentID, reference string, amount int) call {
+	return call{url: host + "/v3/refunds", headers: xenditVersion, user: secrets[0], body: map[string]any{
 		"reference_id": reference,
 		"payment_id":   paymentID,
 		"amount":       amount,
@@ -83,28 +114,53 @@ func xenditRefund(host, key, paymentID, reference string, amount int) call {
 	}}
 }
 
+func xenditRefunds(host string, secrets []string, paymentID string) call {
+	return call{url: host + "/v3/refunds?payment_id=" + paymentID, headers: xenditVersion, user: secrets[0]}
+}
+
+// https://developers.doku.com/accept-payments/direct-api/snap/integration-guide/e-wallet/dana
+func dokuRefund(host string, secrets []string, method, paymentID, reference string, amount int) call {
+	return call{url: host + "/direct-debit/core/v1/debit/refund", snap: dokuSnap(host, secrets), body: map[string]any{
+		"originalPartnerReferenceNo": paymentID,
+		"partnerRefundNo":            reference,
+		"refundAmount":               map[string]any{"value": fmt.Sprintf("%d.00", amount), "currency": "IDR"},
+		"reason":                     "Requested by customer",
+		"additionalInfo":             map[string]any{"channel": dokuWallets[method]},
+	}}
+}
+
+// dokuRefunds uses the SNAP status API, because the other one shows only the
+// last refund and not our reference.
+func dokuRefunds(host string, secrets []string, paymentID string) call {
+	return call{url: host + "/orders/v1.0/debit/status", snap: dokuSnap(host, secrets), body: map[string]any{
+		"originalPartnerReferenceNo": paymentID,
+		"serviceCode":                "55",
+	}}
+}
+
 // refund sends one refund reference several times against a paid payment.
-func refund(ctx context.Context, client *http.Client, host, key, paymentID string, s scenario, w waits) (refundFixture, error) {
-	out := refundFixture{Scenario: s, Paid: amount, RefundAmount: refundAmount}
-	secrets := []string{key}
+func refund(ctx context.Context, client *http.Client, p provider, secrets []string, method, paymentID string, s scenario, w waits) (refundFixture, error) {
+	out := refundFixture{Scenario: s, Paid: amount, RefundAmount: p.refunds.amount}
 	reference := "f1-refund-" + rand.Text()
-	c := xenditRefund(host, key, paymentID, reference, refundAmount)
-	if s.IdempotencyKey {
+	c := p.refunds.create(p.host, secrets, method, paymentID, reference, p.refunds.amount)
+	if s.IdempotencyKey && c.snap != nil {
+		c.snap.externalID = rand.Text()
+	} else if s.IdempotencyKey {
 		c.headers = maps.Clone(c.headers)
 		c.headers["Idempotency-Key"] = rand.Text()
 	}
-	// settle waits until no refund is pending.
+	// settle waits until the refund is in the list and none is pending.
 	settle := func() error {
 		var list []refundEntry
 		for range w.tries {
-			f, err := send(ctx, client, call{url: host + "/v3/refunds?payment_id=" + paymentID, headers: xenditVersion, user: key}, secrets, w.gap)
+			f, err := send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, w.gap)
 			if err != nil {
 				return err
 			}
 			if list, err = readRefunds(f.raw); err != nil {
 				return fmt.Errorf("refund list, HTTP %d: %w", f.StatusCode, err)
 			}
-			pending := len(list) == 0
+			pending := !slices.ContainsFunc(list, func(r refundEntry) bool { return r.Reference == reference })
 			for _, r := range list {
 				pending = pending || r.Status == "PENDING"
 			}
@@ -145,7 +201,7 @@ func refund(ctx context.Context, client *http.Client, host, key, paymentID strin
 			return out, err
 		}
 	}
-	f, err := send(ctx, client, xenditRefund(host, key, paymentID, "f1-refund-"+rand.Text(), excessAmount), secrets, w.gap)
+	f, err := send(ctx, client, p.refunds.create(p.host, secrets, method, paymentID, "f1-refund-"+rand.Text(), p.refunds.excess), secrets, w.gap)
 	out.Excess = &f
 	return out, err
 }
@@ -173,10 +229,9 @@ type refundList struct {
 	Answer fixture `json:"answer"`
 }
 
-func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID string, w waits) (lostRefund, error) {
-	out := lostRefund{Paid: amount, RefundAmount: refundAmount}
-	secrets := []string{key}
-	proxy, err := newLoser(host)
+func loseRefund(ctx context.Context, client *http.Client, p provider, secrets []string, method, paymentID string, w waits) (lostRefund, error) {
+	out := lostRefund{Paid: amount, RefundAmount: p.refunds.amount}
+	proxy, err := newLoser(p.host)
 	if err != nil {
 		return out, err
 	}
@@ -186,7 +241,7 @@ func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID s
 	read := func(phase string, gap time.Duration) (refundList, []refundEntry, error) {
 		l := refundList{Phase: phase}
 		var err error
-		if l.Answer, err = send(ctx, client, call{url: host + "/v3/refunds?payment_id=" + paymentID, headers: xenditVersion, user: key}, secrets, gap); err != nil {
+		if l.Answer, err = send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, gap); err != nil {
 			return l, nil, err
 		}
 		list, err := readRefunds(l.Answer.raw)
@@ -214,7 +269,7 @@ func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID s
 	var wg sync.WaitGroup
 	time.Sleep(w.gap)
 	wg.Go(func() { during, _, duringErr = read("during", w.gap/8) })
-	out.Refund, out.Dropped, err = proxy.send(ctx, client, xenditRefund(proxy.proxyURL, key, paymentID, reference, refundAmount), secrets, 0)
+	out.Refund, out.Dropped, err = proxy.send(ctx, client, p.refunds.create(proxy.proxyURL, secrets, method, paymentID, reference, p.refunds.amount), secrets, 0)
 	wg.Wait()
 	if err := errors.Join(err, duringErr); err != nil {
 		return out, err
@@ -223,7 +278,7 @@ func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID s
 		return out, fmt.Errorf("the lost refund was refused, HTTP %d: %s", out.Dropped.StatusCode, out.Dropped.Response)
 	}
 	// No gap here, because a refund is pending for about a second.
-	if out.Other, err = send(ctx, client, xenditRefund(host, key, paymentID, other, refundAmount), secrets, 0); err != nil {
+	if out.Other, err = send(ctx, client, p.refunds.create(p.host, secrets, method, paymentID, other, p.refunds.amount), secrets, 0); err != nil {
 		return out, err
 	}
 	after, _, err := read("after", 0)
@@ -250,7 +305,8 @@ func loseRefund(ctx context.Context, client *http.Client, host, key, paymentID s
 
 // paidPayment creates and pays a payment, and returns the ID that refunds need.
 func paidPayment(ctx context.Context, client *http.Client, p provider, secrets []string, method string, w waits) (string, error) {
-	created, err := send(ctx, client, p.build(p.host, secrets, method, "f1-"+method+"-"+rand.Text()), secrets, w.gap)
+	reference := "f1-" + method + "-" + rand.Text()
+	created, err := send(ctx, client, p.build(p.host, secrets, method, reference), secrets, w.gap)
 	if err != nil {
 		return "", err
 	}
@@ -261,6 +317,9 @@ func paidPayment(ctx context.Context, client *http.Client, p provider, secrets [
 	if err := payInSandbox(ctx, client, p, secrets, method, id, created.raw); err != nil {
 		return "", err
 	}
+	if p.statusByReference {
+		id = reference
+	}
 	for range w.tries {
 		f, err := send(ctx, client, p.status(p.host, secrets, id), secrets, w.gap)
 		if err != nil {
@@ -269,6 +328,9 @@ func paidPayment(ctx context.Context, client *http.Client, p provider, secrets [
 		var r struct {
 			Status  string `json:"status"`
 			Payment string `json:"latest_payment_id"`
+			Doku    struct {
+				Status string `json:"status"`
+			} `json:"transaction"`
 		}
 		if err := json.Unmarshal(f.raw, &r); err != nil {
 			return "", err
@@ -276,6 +338,10 @@ func paidPayment(ctx context.Context, client *http.Client, p provider, secrets [
 		// A QRIS payment can succeed a moment before its payment ID appears.
 		if r.Status == "SUCCEEDED" && r.Payment != "" {
 			return r.Payment, nil
+		}
+		// DOKU refunds by our own reference.
+		if r.Doku.Status == "SUCCESS" {
+			return reference, nil
 		}
 		time.Sleep(w.poll)
 	}
