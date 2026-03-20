@@ -7,8 +7,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -147,6 +149,8 @@ func created(f fixture) bool {
 	return f.Error == "" && f.StatusCode/100 == 2 && (r.Code == "" || strings.HasPrefix(r.Code, "2")) && r.OVO.Status != "FAILED"
 }
 
+// save never replaces a result. The fixtures are not in git, so an overwritten
+// one is gone. A second result gets the time in its name.
 func save(path string, f any) error {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
@@ -158,7 +162,20 @@ func save(path string, f any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	const flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	file, err := os.OpenFile(path, flags, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		path = strings.TrimSuffix(path, ".json") + time.Now().UTC().Format("-20060102T150405.000") + ".json"
+		file, err = os.OpenFile(path, flags, 0o644)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(out.Bytes()); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	fmt.Println("saved", path)
+	return file.Close()
 }
 
 func main() {
@@ -220,7 +237,7 @@ func main() {
 		if !created(f) {
 			result, failed = "FAILED", true
 		}
-		fmt.Println(p.name, m, result, f.StatusCode, path)
+		fmt.Println(p.name, m, result, f.StatusCode)
 	}
 	if failed {
 		os.Exit(1)

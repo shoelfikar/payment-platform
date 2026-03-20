@@ -160,3 +160,17 @@ func TestDokuSnapMethods(t *testing.T) {
 		t.Error("OVO must not use SNAP")
 	}
 }
+
+func TestSaveKeepsOlderResults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xendit", "create-va.json")
+	for _, result := range []string{"old", "new"} {
+		if err := save(path, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept, err := os.ReadFile(path)
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "create-va*.json"))
+	if err != nil || string(kept) != "\"old\"\n" || len(files) != 2 {
+		t.Errorf("kept %s, %q, %v", kept, files, err)
+	}
+}
