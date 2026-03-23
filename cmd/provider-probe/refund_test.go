@@ -214,3 +214,56 @@ func TestLoseRefundStopsWhenTheListFails(t *testing.T) {
 		t.Error("a refused list was read as an empty one")
 	}
 }
+
+// The list may show the refunds of a burst one after another.
+func TestRefundWaitsForEveryAcceptedRefund(t *testing.T) {
+	var mu sync.Mutex
+	var list []refundEntry
+	reads := 0
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodGet {
+			reads++
+			json.NewEncoder(w).Encode(list[:min(reads, len(list))])
+			return
+		}
+		var e refundEntry
+		json.NewDecoder(r.Body).Decode(&e)
+		e.Status = "SUCCEEDED"
+		list = append(list, e)
+		fmt.Fprintf(w, `{"refund_id":"rfd-%d"}`, len(list))
+	})
+	got, err := refund(context.Background(), client, xenditAt(host), []string{"key-1"}, "qris", "py-1", refundScenarios[2], waits{tries: 9})
+	if err != nil || got.Returned != 15000 {
+		t.Errorf("returned %d of 15000, %v", got.Returned, err)
+	}
+}
+
+// A timed out refund may still return the money, so the round cannot be counted.
+func TestRefundNeedsClearAnswers(t *testing.T) {
+	for _, s := range []scenario{refundScenarios[0], refundScenarios[2]} {
+		var mu sync.Mutex
+		var list []refundEntry
+		host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			defer mu.Unlock()
+			if r.Method == http.MethodGet {
+				json.NewEncoder(w).Encode(list)
+				return
+			}
+			if len(list) == 1 {
+				w.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
+			var e refundEntry
+			json.NewDecoder(r.Body).Decode(&e)
+			e.Status = "SUCCEEDED"
+			list = append(list, e)
+			fmt.Fprint(w, `{"refund_id":"rfd-1"}`)
+		})
+		if got, err := refund(context.Background(), client, xenditAt(host), []string{"key-1"}, "qris", "py-1", s, waits{tries: 2}); err == nil {
+			t.Errorf("%s: counted %d", s.Name, got.Returned)
+		}
+	}
+}
