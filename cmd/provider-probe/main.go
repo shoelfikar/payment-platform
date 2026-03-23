@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -132,6 +133,35 @@ func send(ctx context.Context, client *http.Client, c call, secrets []string, ga
 		}
 	}
 	f.Response, err = redact(raw, secrets)
+	return f, err
+}
+
+// noAnswer gives an error when f does not show what the provider decided.
+// Midtrans also puts its status code in the body of an HTTP 200.
+func noAnswer(f fixture) error {
+	var body struct {
+		Code string `json:"status_code"`
+	}
+	// A body that is not an object has no code of its own.
+	_ = json.Unmarshal(f.raw, &body)
+	code, _ := strconv.Atoi(body.Code)
+	code = max(code, f.StatusCode)
+	if f.Error == "" && code < 500 && !slices.Contains([]int{http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusTooManyRequests}, code) {
+		return nil
+	}
+	return fmt.Errorf("no clear answer from %s: HTTP %d %s %.300s", f.URL, f.StatusCode, f.Error, f.Response)
+}
+
+// ask is send for a question about a payment. Only 2xx and 404 answer it, so a
+// failed question never looks like a payment that does not exist.
+func ask(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, error) {
+	f, err := send(ctx, client, c, secrets, gap)
+	if err == nil {
+		err = noAnswer(f)
+	}
+	if err == nil && f.StatusCode/100 != 2 && f.StatusCode != http.StatusNotFound {
+		err = fmt.Errorf("%s refused the question: HTTP %d %.300s", f.URL, f.StatusCode, f.Response)
+	}
 	return f, err
 }
 

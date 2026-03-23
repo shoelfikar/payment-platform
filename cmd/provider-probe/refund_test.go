@@ -201,3 +201,16 @@ func TestLoseRefundFindsItInTheList(t *testing.T) {
 		t.Errorf("fixture %s, %v", saved, err)
 	}
 }
+
+func TestLoseRefundStopsWhenTheListFails(t *testing.T) {
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			t.Error("a refund was sent although the list does not work")
+		}
+		w.WriteHeader(http.StatusForbidden)
+		fmt.Fprint(w, `{"error_code":"REQUEST_FORBIDDEN_ERROR"}`)
+	})
+	if _, err := loseRefund(context.Background(), client, xenditAt(host), []string{"key-1"}, "qris", "py-1", waits{tries: 1}); err == nil {
+		t.Error("a refused list was read as an empty one")
+	}
+}

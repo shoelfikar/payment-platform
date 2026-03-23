@@ -153,7 +153,7 @@ func refund(ctx context.Context, client *http.Client, p provider, secrets []stri
 	settle := func() error {
 		var list []refundEntry
 		for range w.tries {
-			f, err := send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, w.gap)
+			f, err := ask(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, w.gap)
 			if err != nil {
 				return err
 			}
@@ -241,7 +241,7 @@ func loseRefund(ctx context.Context, client *http.Client, p provider, secrets []
 	read := func(phase string, gap time.Duration) (refundList, []refundEntry, error) {
 		l := refundList{Phase: phase}
 		var err error
-		if l.Answer, err = send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, gap); err != nil {
+		if l.Answer, err = ask(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, gap); err != nil {
 			return l, nil, err
 		}
 		list, err := readRefunds(l.Answer.raw)

@@ -132,3 +132,21 @@ func TestSimulatorPaid(t *testing.T) {
 		t.Error("an unpaid page was accepted")
 	}
 }
+
+func TestLostStopsWhenALookupFails(t *testing.T) {
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			t.Error("a payment was made although the lookup does not work")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	})
+	p := provider{
+		host:        host,
+		build:       func(host string, _ []string, _, _ string) call { return call{url: host, body: map[string]any{}} },
+		find:        []lookup{{"status", func(host string, _ []string, _ string) call { return call{url: host} }}},
+		fixedExpiry: []string{"va"},
+	}
+	if l, err := lost(context.Background(), client, p, nil, "va", nil, nil, waits{}); err == nil {
+		t.Errorf("recorded as not found: %+v", l.Paid.Lookups)
+	}
+}

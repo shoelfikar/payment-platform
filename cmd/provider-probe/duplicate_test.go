@@ -160,3 +160,39 @@ func TestDuplicateFollowsTheExternalID(t *testing.T) {
 		}
 	}
 }
+
+// A request without a clear answer must not look like a refused duplicate.
+func TestDuplicateNeedsClearAnswers(t *testing.T) {
+	const paid = `{"transaction_id":"id-1","transaction_status":"pending"}`
+	for name, tt := range map[string]struct {
+		createCode int
+		create     string
+		statusCode int
+		status     string
+	}{
+		"create 500":         {500, `{}`, 200, paid},
+		"create 401":         {401, `{}`, 200, paid},
+		"create 429":         {429, `{}`, 200, paid},
+		"create 500 in body": {200, `{"status_code":"500"}`, 200, paid},
+		"every create 400":   {400, `{}`, 200, paid},
+		"status 503":         {201, paid, 503, `{}`},
+		"status 403":         {201, paid, 403, `{}`},
+	} {
+		url, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+			code, body := tt.createCode, tt.create
+			if r.Method == http.MethodGet {
+				code, body = tt.statusCode, tt.status
+			}
+			w.WriteHeader(code)
+			fmt.Fprint(w, body)
+		})
+		p := provider{
+			host:   url,
+			build:  func(host string, _ []string, _, _ string) call { return call{url: host, body: map[string]any{}} },
+			status: func(host string, _ []string, _ string) call { return call{url: host} },
+		}
+		if d, err := duplicate(context.Background(), client, p, nil, "va", scenario{Copies: 2}, 0); err == nil {
+			t.Errorf("%s: recorded as payments %q", name, d.CreatedPayments)
+		}
+	}
+}

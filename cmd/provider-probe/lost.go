@@ -191,7 +191,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 	find := func(f *lostFlow, phase string) ([]string, error) {
 		var first []string
 		for i, l := range p.find {
-			answer, err := send(ctx, client, l.build(p.host, secrets, f.reference), secrets, w.gap)
+			answer, err := ask(ctx, client, l.build(p.host, secrets, f.reference), secrets, w.gap)
 			if err != nil {
 				return nil, err
 			}
