@@ -39,12 +39,14 @@ services:
     volumes:
       - kafka:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
-      interval: 30s
-      timeout: 25s
+      # The Kafka tools start a JVM, which used a whole core for up to 25 s
+      # each time. The broker opens this port in the last step of its start.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/9092"]
+      interval: 10s
+      timeout: 5s
       retries: 6
       start_period: 90s
-      start_interval: 10s
+      start_interval: 2s
     mem_limit: 768m
     restart: unless-stopped
 
