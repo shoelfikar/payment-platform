@@ -132,3 +132,46 @@ func TestSimulatorPaid(t *testing.T) {
 		t.Error("an unpaid page was accepted")
 	}
 }
+
+func TestLostStopsWhenALookupFails(t *testing.T) {
+	host, client := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			t.Error("a payment was made although the lookup does not work")
+		}
+		w.WriteHeader(http.StatusForbidden)
+	})
+	p := provider{
+		host:        host,
+		build:       func(host string, _ []string, _, _ string) call { return call{url: host, body: map[string]any{}} },
+		find:        []lookup{{"status", func(host string, _ []string, _ string) call { return call{url: host} }}},
+		fixedExpiry: []string{"va"},
+	}
+	if l, err := lost(context.Background(), client, p, nil, "va", nil, nil, waits{}); err == nil {
+		t.Errorf("recorded as not found: %+v", l.Paid.Lookups)
+	}
+}
+
+func TestLoserReturnsWhenTheProviderIsTooSlow(t *testing.T) {
+	host, _ := serve(t, func(_ http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	})
+	l, err := newLoser(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.server.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := l.send(context.Background(), &http.Client{Timeout: 50 * time.Millisecond}, call{url: l.proxyURL, body: map[string]any{}}, nil, 0)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a timeout was recorded as a lost response")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("send never returned")
+	}
+}

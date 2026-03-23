@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -158,5 +159,49 @@ func TestDokuSnapMethods(t *testing.T) {
 	}
 	if doku("", []string{"BRN-1", "SK-1"}, "ovo", "INV-1").snap != nil {
 		t.Error("OVO must not use SNAP")
+	}
+}
+
+func TestSaveKeepsOlderResults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "xendit", "create-va.json")
+	for _, result := range []string{"old", "new"} {
+		if err := save(path, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kept, err := os.ReadFile(path)
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "create-va*.json"))
+	if err != nil || string(kept) != "\"old\"\n" || len(files) != 2 {
+		t.Errorf("kept %s, %q, %v", kept, files, err)
+	}
+}
+
+func TestAskWantsAnAnswer(t *testing.T) {
+	for _, tt := range []struct {
+		code int
+		body string
+		ok   bool
+	}{
+		{200, `{"data":[]}`, true},
+		{404, `{"error_code":"DATA_NOT_FOUND"}`, true},
+		{200, `{"status_code":"404"}`, true},
+		{200, `{"status_code":"407"}`, true}, // an expired Midtrans payment
+		{200, `{"status_code":"500"}`, false},
+		{400, `{}`, false},
+		{401, `{}`, false},
+		{403, `{}`, false},
+		{429, `{}`, false},
+		{502, `<html>`, false},
+	} {
+		url, client := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(tt.code)
+			io.WriteString(w, tt.body)
+		})
+		if _, err := ask(context.Background(), client, call{url: url}, nil, 0); (err == nil) != tt.ok {
+			t.Errorf("HTTP %d %s: %v", tt.code, tt.body, err)
+		}
+	}
+	if _, err := ask(context.Background(), http.DefaultClient, call{url: "http://127.0.0.1:1"}, nil, 0); err == nil {
+		t.Error("a refused connection is no answer")
 	}
 }

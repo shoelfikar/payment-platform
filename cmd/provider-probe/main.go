@@ -7,14 +7,17 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -133,6 +136,35 @@ func send(ctx context.Context, client *http.Client, c call, secrets []string, ga
 	return f, err
 }
 
+// noAnswer gives an error when f does not show what the provider decided.
+// Midtrans also puts its status code in the body of an HTTP 200.
+func noAnswer(f fixture) error {
+	var body struct {
+		Code string `json:"status_code"`
+	}
+	// A body that is not an object has no code of its own.
+	_ = json.Unmarshal(f.raw, &body)
+	code, _ := strconv.Atoi(body.Code)
+	code = max(code, f.StatusCode)
+	if f.Error == "" && code < 500 && !slices.Contains([]int{http.StatusUnauthorized, http.StatusRequestTimeout, http.StatusTooManyRequests}, code) {
+		return nil
+	}
+	return fmt.Errorf("no clear answer from %s: HTTP %d %s %.300s", f.URL, f.StatusCode, f.Error, f.Response)
+}
+
+// ask is send for a question about a payment. Only 2xx and 404 answer it, so a
+// failed question never looks like a payment that does not exist.
+func ask(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, error) {
+	f, err := send(ctx, client, c, secrets, gap)
+	if err == nil {
+		err = noAnswer(f)
+	}
+	if err == nil && f.StatusCode/100 != 2 && f.StatusCode != http.StatusNotFound {
+		err = fmt.Errorf("%s refused the question: HTTP %d %.300s", f.URL, f.StatusCode, f.Response)
+	}
+	return f, err
+}
+
 // created reports whether the provider accepted the payment. Midtrans and DOKU
 // answer HTTP 200 and put the real result in the body.
 func created(f fixture) bool {
@@ -147,6 +179,8 @@ func created(f fixture) bool {
 	return f.Error == "" && f.StatusCode/100 == 2 && (r.Code == "" || strings.HasPrefix(r.Code, "2")) && r.OVO.Status != "FAILED"
 }
 
+// save never replaces a result. The fixtures are not in git, so an overwritten
+// one is gone. A second result gets the time in its name.
 func save(path string, f any) error {
 	var out bytes.Buffer
 	enc := json.NewEncoder(&out)
@@ -158,7 +192,20 @@ func save(path string, f any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(path, out.Bytes(), 0o644)
+	const flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+	file, err := os.OpenFile(path, flags, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		path = strings.TrimSuffix(path, ".json") + time.Now().UTC().Format("-20060102T150405.000") + ".json"
+		file, err = os.OpenFile(path, flags, 0o644)
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(out.Bytes()); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	fmt.Println("saved", path)
+	return file.Close()
 }
 
 func main() {
@@ -220,7 +267,7 @@ func main() {
 		if !created(f) {
 			result, failed = "FAILED", true
 		}
-		fmt.Println(p.name, m, result, f.StatusCode, path)
+		fmt.Println(p.name, m, result, f.StatusCode)
 	}
 	if failed {
 		os.Exit(1)
@@ -288,14 +335,21 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	failed := 0
+	if err := verifyAll(p, secrets, list); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func verifyAll(p provider, secrets []string, list []received) error {
+	checked, failed := 0, 0
 	for _, r := range list {
 		if r.provider != p.name {
 			continue
 		}
+		checked++
 		h, err := readWebhook(p, secrets, lostFlow{}, r)
 		if err != nil {
-			log.Fatal(r.id, ": ", err)
+			return fmt.Errorf("%s: %w", r.id, err)
 		}
 		accepted := "unknown"
 		if h.ChangedBytesAccepted != nil {
@@ -305,9 +359,13 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 		}
 		fmt.Printf("%s %s %s signature=%s changed bytes accepted=%s/%d\n", p.name, r.id, h.Status, h.SignatureCheck, accepted, h.Bytes)
 	}
-	if failed > 0 {
-		log.Fatalf("%d webhooks did not pass", failed)
+	if checked == 0 {
+		return fmt.Errorf("the inbox holds no webhook from %s", p.name)
 	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d webhooks did not pass", failed, checked)
+	}
+	return nil
 }
 
 func runLostRefund(client *http.Client, p provider, secrets, methods []string) {

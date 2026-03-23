@@ -75,6 +75,8 @@ func payment(f fixture) (id, status string) {
 	return r.Xendit + r.Midtrans + r.Wallet + strings.TrimSpace(r.VA.Number) + r.Doku.ID, r.XenditStatus + r.MidtransStatus + r.Doku.Status
 }
 
+type sendFunc func(ctx context.Context, client *http.Client, c call, secrets []string, gap time.Duration) (fixture, error)
+
 // worst runs every round and returns the one that made the most payments.
 func worst(ctx context.Context, client *http.Client, p provider, secrets []string, method string, s scenario, gap time.Duration) (duplicateFixture, error) {
 	var out duplicateFixture
@@ -132,6 +134,9 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 	// ids holds the ID of the provider, keys what the status API wants.
 	var ids, keys []string
 	for _, f := range d.Creates {
+		if err := noAnswer(f); err != nil {
+			return d, err
+		}
 		id, _ := payment(f)
 		name, label := id, ""
 		if id != "" {
@@ -147,8 +152,12 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 		d.CreatedPayments = append(d.CreatedPayments, label)
 	}
 
+	if len(ids) == 0 {
+		return d, fmt.Errorf("no create made a payment, HTTP %d: %.300s", d.Creates[0].StatusCode, d.Creates[0].Response)
+	}
+
 	// follow calls the provider once per payment and hides the ID in the URL.
-	follow := func(build func(host string, secrets []string, id string) call) ([]fixture, error) {
+	follow := func(send sendFunc, build func(host string, secrets []string, id string) call) ([]fixture, error) {
 		var out []fixture
 		for i, id := range keys {
 			f, err := send(ctx, client, build(p.host, secrets, id), secrets, gap)
@@ -165,7 +174,7 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 		if slices.Contains(wallets, method) {
 			err = payWallets(ctx, client, p, secrets, method, ids, d.Creates)
 		} else {
-			d.Pays, err = follow(p.pay)
+			d.Pays, err = follow(send, p.pay)
 		}
 		if err != nil {
 			return d, err
@@ -173,14 +182,14 @@ func duplicate(ctx context.Context, client *http.Client, p provider, secrets []s
 		// The sandbox settles a simulated payment in the background.
 		time.Sleep(4 * gap)
 	}
-	if d.Statuses, err = follow(p.status); err != nil {
+	if d.Statuses, err = follow(ask, p.status); err != nil {
 		return d, err
 	}
 	for i, f := range d.Statuses {
 		_, d.FinalStatus[paymentLabel(i)] = payment(f)
 	}
 	if p.statusByReference {
-		f, err := send(ctx, client, p.status(p.host, secrets, reference), secrets, gap)
+		f, err := ask(ctx, client, p.status(p.host, secrets, reference), secrets, gap)
 		if err != nil {
 			return d, err
 		}

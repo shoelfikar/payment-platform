@@ -173,10 +173,16 @@ func (l *loser) send(ctx context.Context, client *http.Client, c call, secrets [
 	if f.StatusCode != 0 {
 		return f, dropped{}, fmt.Errorf("the response was not lost, HTTP %d", f.StatusCode)
 	}
-	r := <-l.records
-	d := dropped{At: r.At, StatusCode: r.StatusCode, raw: []byte(r.Body)}
-	d.Response, err = redact(d.raw, secrets)
-	return f, d, err
+	// The proxy records before it cuts the connection, so a missing record means
+	// that the provider had not answered yet.
+	select {
+	case r := <-l.records:
+		d := dropped{At: r.At, StatusCode: r.StatusCode, raw: []byte(r.Body)}
+		d.Response, err = redact(d.raw, secrets)
+		return f, d, err
+	default:
+		return f, dropped{}, fmt.Errorf("the provider gave no answer to lose: %s", f.Error)
+	}
 }
 
 func lost(ctx context.Context, client *http.Client, p provider, secrets []string, method string, pay payFunc, in inbox, w waits) (lostFixture, error) {
@@ -191,7 +197,7 @@ func lost(ctx context.Context, client *http.Client, p provider, secrets []string
 	find := func(f *lostFlow, phase string) ([]string, error) {
 		var first []string
 		for i, l := range p.find {
-			answer, err := send(ctx, client, l.build(p.host, secrets, f.reference), secrets, w.gap)
+			answer, err := ask(ctx, client, l.build(p.host, secrets, f.reference), secrets, w.gap)
 			if err != nil {
 				return nil, err
 			}

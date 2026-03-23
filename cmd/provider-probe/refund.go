@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,6 +104,24 @@ func returned(list []refundEntry, reference string) int {
 	return sum
 }
 
+// accepted counts the refunds that the provider made, by its own IDs. A repeated
+// request may get the refund of the first one.
+func accepted(answers []fixture) int {
+	ids := map[string]bool{}
+	for _, f := range answers {
+		var r struct {
+			Xendit string `json:"refund_id"`
+			Doku   string `json:"refundNo"`
+		}
+		// A refusal without an object names no refund.
+		_ = json.Unmarshal(f.raw, &r)
+		if id := r.Xendit + r.Doku; id != "" && f.StatusCode/100 == 2 {
+			ids[id] = true
+		}
+	}
+	return len(ids)
+}
+
 func xenditRefund(host string, secrets []string, _, paymentID, reference string, amount int) call {
 	return call{url: host + "/v3/refunds", headers: xenditVersion, user: secrets[0], body: map[string]any{
 		"reference_id": reference,
@@ -149,29 +166,38 @@ func refund(ctx context.Context, client *http.Client, p provider, secrets []stri
 		c.headers = maps.Clone(c.headers)
 		c.headers["Idempotency-Key"] = rand.Text()
 	}
-	// settle waits until the refund is in the list and none is pending.
+	// settle waits until every accepted refund is in the list and none is pending.
 	settle := func() error {
+		for _, f := range out.Refunds {
+			if err := noAnswer(f); err != nil {
+				return err
+			}
+		}
+		want := max(1, accepted(out.Refunds))
 		var list []refundEntry
 		for range w.tries {
-			f, err := send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, w.gap)
+			f, err := ask(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, w.gap)
 			if err != nil {
 				return err
 			}
 			if list, err = readRefunds(f.raw); err != nil {
 				return fmt.Errorf("refund list, HTTP %d: %w", f.StatusCode, err)
 			}
-			pending := !slices.ContainsFunc(list, func(r refundEntry) bool { return r.Reference == reference })
+			listed, pending := 0, false
 			for _, r := range list {
+				if r.Reference == reference {
+					listed++
+				}
 				pending = pending || r.Status == "PENDING"
 			}
-			if !pending {
+			if listed >= want && !pending {
 				out.Lists = append(out.Lists, f)
 				out.Returned = returned(list, reference)
 				return nil
 			}
 			time.Sleep(w.poll)
 		}
-		return fmt.Errorf("a refund is still pending: %+v", list)
+		return fmt.Errorf("a refund is pending or missing, %d accepted: %+v", want, list)
 	}
 
 	if s.Concurrent {
@@ -241,7 +267,7 @@ func loseRefund(ctx context.Context, client *http.Client, p provider, secrets []
 	read := func(phase string, gap time.Duration) (refundList, []refundEntry, error) {
 		l := refundList{Phase: phase}
 		var err error
-		if l.Answer, err = send(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, gap); err != nil {
+		if l.Answer, err = ask(ctx, client, p.refunds.list(p.host, secrets, paymentID), secrets, gap); err != nil {
 			return l, nil, err
 		}
 		list, err := readRefunds(l.Answer.raw)
