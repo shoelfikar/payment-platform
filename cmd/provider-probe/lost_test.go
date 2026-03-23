@@ -150,3 +150,28 @@ func TestLostStopsWhenALookupFails(t *testing.T) {
 		t.Errorf("recorded as not found: %+v", l.Paid.Lookups)
 	}
 }
+
+func TestLoserReturnsWhenTheProviderIsTooSlow(t *testing.T) {
+	host, _ := serve(t, func(_ http.ResponseWriter, r *http.Request) {
+		io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	})
+	l, err := newLoser(host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.server.Close()
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := l.send(context.Background(), &http.Client{Timeout: 50 * time.Millisecond}, call{url: l.proxyURL, body: map[string]any{}}, nil, 0)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("a timeout was recorded as a lost response")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("send never returned")
+	}
+}
