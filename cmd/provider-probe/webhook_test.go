@@ -167,3 +167,24 @@ func TestDokuWebhookSignature(t *testing.T) {
 		t.Error("accepted without headers")
 	}
 }
+
+func TestVerifyNeedsAWebhook(t *testing.T) {
+	t.Setenv("TEST_WEBHOOK_KEY", "token-1")
+	p := provider{name: "xendit", webhookKey: "TEST_WEBHOOK_KEY", verify: xenditWebhook}
+	hook := func(provider, token string) received {
+		return received{provider: provider, headers: map[string][]string{"x-callback-token": {token}}, raw: []byte(`{}`)}
+	}
+	for name, tt := range map[string]struct {
+		list []received
+		ok   bool
+	}{
+		"empty inbox":      {nil, false},
+		"another provider": {[]received{hook("doku", "token-1")}, false},
+		"wrong token":      {[]received{hook("xendit", "token-1"), hook("xendit", "x")}, false},
+		"right token":      {[]received{hook("xendit", "token-1"), hook("doku", "x")}, true},
+	} {
+		if err := verifyAll(p, nil, tt.list); (err == nil) != tt.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

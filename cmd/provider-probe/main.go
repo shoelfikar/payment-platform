@@ -335,14 +335,21 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 	if err != nil {
 		log.Fatal(err)
 	}
-	failed := 0
+	if err := verifyAll(p, secrets, list); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func verifyAll(p provider, secrets []string, list []received) error {
+	checked, failed := 0, 0
 	for _, r := range list {
 		if r.provider != p.name {
 			continue
 		}
+		checked++
 		h, err := readWebhook(p, secrets, lostFlow{}, r)
 		if err != nil {
-			log.Fatal(r.id, ": ", err)
+			return fmt.Errorf("%s: %w", r.id, err)
 		}
 		accepted := "unknown"
 		if h.ChangedBytesAccepted != nil {
@@ -352,9 +359,13 @@ func runVerify(client *http.Client, p provider, secrets []string) {
 		}
 		fmt.Printf("%s %s %s signature=%s changed bytes accepted=%s/%d\n", p.name, r.id, h.Status, h.SignatureCheck, accepted, h.Bytes)
 	}
-	if failed > 0 {
-		log.Fatalf("%d webhooks did not pass", failed)
+	if checked == 0 {
+		return fmt.Errorf("the inbox holds no webhook from %s", p.name)
 	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d webhooks did not pass", failed, checked)
+	}
+	return nil
 }
 
 func runLostRefund(client *http.Client, p provider, secrets, methods []string) {
