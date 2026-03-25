@@ -62,6 +62,72 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Makes the mTLS certificates once and keeps them in a volume. A service only
+  # sees its own folder. To replace them, run `make down`, then
+  # `docker volume rm payment-platform_certs`.
+  dev-certs:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: shared/cmd/dev-certs
+    command: [/certs, gateway-service, payment-service, provider-service]
+    volumes:
+      - certs:/certs
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+
+  payment-service:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/payment-service
+    environment:
+      TLS_DIR: /certs
+    volumes:
+      - type: volume
+        source: certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: payment-service
+    depends_on:
+      dev-certs:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  provider-service:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/provider-service
+    environment:
+      TLS_DIR: /certs
+    volumes:
+      - type: volume
+        source: certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: provider-service
+    depends_on:
+      dev-certs:
+        condition: service_completed_successfully
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
+
   # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
   webhook-inbox:
     profiles: [webhook]
@@ -99,3 +165,4 @@ volumes:
   postgres:
   kafka:
   webhooks:
+  certs:

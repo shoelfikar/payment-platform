@@ -1,0 +1,17 @@
+# Development image. It builds from the local folders in go.work, so a change in
+# shared/ needs no release. The release image is in the repository of a service.
+FROM golang:1.27.5-alpine AS build
+# Go needs git for a commit of shared/ that the module proxy does not have yet.
+RUN apk add --no-cache git
+ARG PACKAGE
+WORKDIR /src
+COPY . .
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+	CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /app ./$PACKAGE && mkdir /certs
+
+FROM scratch
+COPY --from=build /app /app
+# A new volume takes its owner from this directory.
+COPY --from=build --chown=65532:65532 /certs /certs
+USER 65532:65532
+ENTRYPOINT ["/app"]

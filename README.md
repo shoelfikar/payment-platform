@@ -14,7 +14,8 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 
 | Path | Isi |
 |---|---|
-| `compose.yaml` | Kafka, Jaeger, dan Postgres opsional |
+| `compose.yaml` | Service, Kafka, Jaeger, dan Postgres opsional |
+| `deploy/` | Image pengembangan yang memakai isi folder lokal |
 | `test/` | Uji yang membutuhkan container |
 | `services/gateway-service/` | Submodule [gateway-service](https://github.com/shoelfikar/gateway-service): REST publik, login, API key, rate limit |
 | `services/webhook-service/` | Submodule [webhook-service](https://github.com/shoelfikar/webhook-service): menerima dan memeriksa webhook provider |
@@ -25,6 +26,8 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 | `dashboard/` | Submodule [payment-dashboard](https://github.com/shoelfikar/payment-dashboard) |
 
 ## Menjalankan
+
+Untuk mengembangkan dari cabang `develop`, pindahkan juga semua submodule: `git submodule foreach 'git switch develop'`. Tanpa itu, image dibuat dari versi rilis `shared/` dan bisa gagal.
 
 Dibutuhkan Go 1.27.5, Node.js 26, pnpm, dan Docker Compose.
 
