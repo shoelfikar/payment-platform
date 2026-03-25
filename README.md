@@ -8,7 +8,7 @@ Clone tanpa `--recurse-submodules` menghasilkan folder submodule kosong.
 
 Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin memilih provider untuk tiap metode bayar, dan pembayaran baru pindah ke provider cadangan saat provider utama terganggu.
 
-> Proyek ini sedang dibangun. Fondasi F0 sudah ada, service pembayaran belum ditulis.
+> Proyek ini sedang dibangun. Kelima service baru berisi kerangka, dan pembayaran belum bisa dibuat.
 
 ## Isi
 
@@ -16,6 +16,11 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 |---|---|
 | `compose.yaml` | Kafka, Jaeger, dan Postgres opsional |
 | `test/` | Uji yang membutuhkan container |
+| `services/gateway-service/` | Submodule [gateway-service](https://github.com/shoelfikar/gateway-service): REST publik, login, API key, rate limit |
+| `services/webhook-service/` | Submodule [webhook-service](https://github.com/shoelfikar/webhook-service): menerima dan memeriksa webhook provider |
+| `services/payment-service/` | Submodule [payment-service](https://github.com/shoelfikar/payment-service): pembayaran, percobaan, refund |
+| `services/provider-service/` | Submodule [provider-service](https://github.com/shoelfikar/provider-service): adapter Xendit, Midtrans, dan DOKU |
+| `services/notification-service/` | Submodule [notification-service](https://github.com/shoelfikar/notification-service): notifikasi ke merchant |
 | `shared/` | Submodule [payment-shared](https://github.com/shoelfikar/payment-shared) |
 | `dashboard/` | Submodule [payment-dashboard](https://github.com/shoelfikar/payment-dashboard) |
 
