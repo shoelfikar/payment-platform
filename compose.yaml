@@ -1,5 +1,16 @@
 name: payment-platform
 
+# What every service of ours has in common.
+x-service: &service
+  # shortcut: no TLS to Postgres, because the server has none. Turn it on when
+  # the database is on another machine.
+  networks: [default, database]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  restart: unless-stopped
+
 services:
   # Starts only with COMPOSE_PROFILES=postgres. Leave it out to use a server
   # that already exists.
@@ -10,6 +21,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
     volumes:
       - postgres:/var/lib/postgresql/data
+    networks: [database]
     healthcheck:
       # -h: during first init the server only listens on the unix socket
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
@@ -80,13 +92,35 @@ services:
     security_opt: ["no-new-privileges:true"]
     mem_limit: 64m
 
+  gateway-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/gateway-service
+    environment:
+      DATABASE_URL: postgres://payment_gateway:${GATEWAY_DB_PASSWORD:?isi GATEWAY_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_gateway?sslmode=disable
+
+  webhook-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/webhook-service
+    environment:
+      DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
+
   payment-service:
+    <<: *service
     build:
       context: .
       dockerfile: deploy/Dockerfile.dev
       args:
         PACKAGE: services/payment-service
     environment:
+      DATABASE_URL: postgres://payment_payment:${PAYMENT_DB_PASSWORD:?isi PAYMENT_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_payment?sslmode=disable
       TLS_DIR: /certs
     volumes:
       - type: volume
@@ -98,19 +132,16 @@ services:
     depends_on:
       dev-certs:
         condition: service_completed_successfully
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 64m
-    restart: unless-stopped
 
   provider-service:
+    <<: *service
     build:
       context: .
       dockerfile: deploy/Dockerfile.dev
       args:
         PACKAGE: services/provider-service
     environment:
+      DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
       TLS_DIR: /certs
     volumes:
       - type: volume
@@ -122,11 +153,16 @@ services:
     depends_on:
       dev-certs:
         condition: service_completed_successfully
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 64m
-    restart: unless-stopped
+
+  notification-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/notification-service
+    environment:
+      DATABASE_URL: postgres://payment_notification:${NOTIFICATION_DB_PASSWORD:?isi NOTIFICATION_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_notification?sslmode=disable
 
   # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
   webhook-inbox:
@@ -160,6 +196,11 @@ services:
 
 networks:
   tunnel:
+  # Set both variables to join the network of a Postgres server that already
+  # exists.
+  database:
+    name: ${DATABASE_NETWORK:-payment-platform_database}
+    external: ${DATABASE_NETWORK_EXTERNAL:-false}
 
 volumes:
   postgres:

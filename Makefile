@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps test lint vuln probe
+.PHONY: up down ps databases test lint vuln probe
 
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
@@ -15,6 +15,10 @@ down:
 
 ps:
 	$(COMPOSE) ps
+
+# Creates the payment_* databases and users. Safe to run again.
+databases:
+	@set -a; . ./.env; set +a; $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) scripts/create-databases.sh
 
 test:
 	scripts/with-docker.sh go test -race $(MODULES)

@@ -32,14 +32,16 @@ Untuk mengembangkan dari cabang `develop`, pindahkan juga semua submodule: `git 
 Dibutuhkan Go 1.27.5, Node.js 26, pnpm, dan Docker Compose.
 
 ```bash
-cp .env.example .env              # lalu isi POSTGRES_PASSWORD
+cp .env.example .env              # lalu isi POSTGRES_PASSWORD dan kelima *_DB_PASSWORD
+docker compose up -d --wait postgres
+make databases DOCKER_SSH_HOST=   # satu database dan user per service
 make up DOCKER_SSH_HOST=          # Docker di komputer ini
 make test DOCKER_SSH_HOST=
 ```
 
 Tanpa `DOCKER_SSH_HOST=`, container berjalan di host SSH `homelab.local`. Ganti nilainya untuk memakai server Docker lain.
 
-Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`. Kosongkan nilai itu jika Anda memakai server Postgres 17 yang sudah ada.
+Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`. Kosongkan nilai itu dan isi bagian `DATABASE_*` jika Anda memakai server Postgres 17 yang sudah ada.
 
 Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker.
 
