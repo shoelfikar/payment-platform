@@ -21,7 +21,7 @@ databases:
 	@set -a; . ./.env; set +a; $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) scripts/create-databases.sh
 
 test:
-	scripts/with-docker.sh go test -race $(MODULES)
+	scripts/with-docker.sh go test -race -parallel 21 $(MODULES)
 
 lint:
 	@test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
