@@ -26,16 +26,20 @@ import (
 	"github.com/shoelfikar/payment-shared/kit/events"
 )
 
-// TestMain also runs the processes that TestEvents kills.
+// TestMain also runs the processes that TestEvents starts.
 func TestMain(m *testing.M) {
+	var err error
 	if mode := os.Getenv("EVENTS_CHILD"); mode != "" {
-		if err := child(mode); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		return
+		err = child(mode)
+	} else if service := os.Getenv("TRACE_CHILD"); service != "" {
+		err = traceChild(service)
+	} else {
+		os.Exit(m.Run())
 	}
-	os.Exit(m.Run())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 }
 
 func child(mode string) error {
@@ -101,6 +105,8 @@ func TestEvents(t *testing.T) {
 		}
 	})
 	starting.Go(func() { t.Setenv("KAFKA_BROKERS", startKafka(ctx, t)) })
+	var jaeger testcontainers.Container
+	starting.Go(func() { jaeger = startJaeger(ctx, t) })
 	starting.Wait()
 	if t.Failed() {
 		return
@@ -130,6 +136,10 @@ func TestEvents(t *testing.T) {
 	t.Run("flow", func(t *testing.T) {
 		t.Parallel()
 		flow(ctx, t, admin, from, to)
+	})
+	t.Run("trace", func(t *testing.T) {
+		t.Parallel()
+		oneTrace(ctx, t, jaeger, database(t, "trace_payment"), database(t, "trace_notification"))
 	})
 	for i := range 20 {
 		name := fmt.Sprintf("round%d", i)
