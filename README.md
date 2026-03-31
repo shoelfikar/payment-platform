@@ -32,7 +32,7 @@ Untuk mengembangkan dari cabang `develop`, pindahkan juga semua submodule: `git 
 Dibutuhkan Go 1.27.5, Node.js 26, pnpm, dan Docker Compose.
 
 ```bash
-cp .env.example .env              # lalu isi POSTGRES_PASSWORD dan kelima *_DB_PASSWORD
+cp .env.example .env              # lalu isi POSTGRES_PASSWORD, kelima *_DB_PASSWORD, dan XENDIT_SECRET_KEY
 docker compose up -d --wait postgres
 make databases DOCKER_SSH_HOST=   # satu database dan user per service
 make up DOCKER_SSH_HOST=          # Docker di komputer ini

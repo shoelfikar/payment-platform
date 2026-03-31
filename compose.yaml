@@ -150,6 +150,7 @@ services:
       <<: *environment
       DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
       TLS_DIR: /certs
+      XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:?isi XENDIT_SECRET_KEY di .env}
     volumes:
       - type: volume
         source: certs
