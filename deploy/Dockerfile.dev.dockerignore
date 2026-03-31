@@ -1,0 +1,9 @@
+# Only the Go modules, so no key or local file can reach the image.
+*
+!go.work
+!go.mod
+!go.sum
+!shared
+!services
+**/.git
+**/.env*

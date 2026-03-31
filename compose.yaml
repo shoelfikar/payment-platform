@@ -1,12 +1,30 @@
 name: payment-platform
 
+# What every service of ours has in common.
+x-service: &service
+  # shortcut: no TLS to Postgres, because the server has none. Turn it on when
+  # the database is on another machine.
+  networks: [default, database]
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 64m
+  restart: unless-stopped
+
+x-environment: &environment
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4317
+
 services:
+  # Starts only with COMPOSE_PROFILES=postgres. Leave it out to use a server
+  # that already exists.
   postgres:
-    image: postgres:18.7-alpine
+    profiles: [postgres]
+    image: postgres:17.5-alpine
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD di .env}
     volumes:
-      - postgres:/var/lib/postgresql
+      - postgres:/var/lib/postgresql/data
+    networks: [database]
     healthcheck:
       # -h: during first init the server only listens on the unix socket
       test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
@@ -36,12 +54,14 @@ services:
     volumes:
       - kafka:/var/lib/kafka/data
     healthcheck:
-      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list"]
-      interval: 30s
-      timeout: 25s
+      # The Kafka tools start a JVM, which used a whole core for up to 25 s
+      # each time. The broker opens this port in the last step of its start.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/9092"]
+      interval: 10s
+      timeout: 5s
       retries: 6
       start_period: 90s
-      start_interval: 10s
+      start_interval: 2s
     mem_limit: 768m
     restart: unless-stopped
 
@@ -57,6 +77,141 @@ services:
     mem_limit: 256m
     restart: unless-stopped
 
+  # Makes the mTLS certificates once and keeps them in a volume. A service only
+  # sees its own folder. To replace them, run `make down`, then
+  # `docker volume rm payment-platform_certs`.
+  dev-certs:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: shared/cmd/dev-certs
+    command: [/certs, gateway-service, payment-service, provider-service]
+    volumes:
+      - certs:/certs
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+
+  gateway-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/gateway-service
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://payment_gateway:${GATEWAY_DB_PASSWORD:?isi GATEWAY_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_gateway?sslmode=disable
+
+  webhook-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/webhook-service
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
+
+  payment-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/payment-service
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://payment_payment:${PAYMENT_DB_PASSWORD:?isi PAYMENT_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_payment?sslmode=disable
+      TLS_DIR: /certs
+    volumes:
+      - type: volume
+        source: certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: payment-service
+    depends_on:
+      dev-certs:
+        condition: service_completed_successfully
+
+  provider-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/provider-service
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
+      TLS_DIR: /certs
+    volumes:
+      - type: volume
+        source: certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: provider-service
+    depends_on:
+      dev-certs:
+        condition: service_completed_successfully
+
+  notification-service:
+    <<: *service
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: services/notification-service
+    environment:
+      <<: *environment
+      DATABASE_URL: postgres://payment_notification:${NOTIFICATION_DB_PASSWORD:?isi NOTIFICATION_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_notification?sslmode=disable
+
+  # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
+  webhook-inbox:
+    profiles: [webhook]
+    build: cmd/webhook-inbox
+    environment:
+      WEBHOOK_PATH_SECRET: ${WEBHOOK_PATH_SECRET:-}
+    volumes:
+      - webhooks:/data
+    networks: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
+
+  # The only way in from the internet. It cannot reach Kafka or Jaeger, because
+  # it is not on their network.
+  cloudflared:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${WEBHOOK_TUNNEL_TOKEN:-}
+    networks: [tunnel]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    restart: unless-stopped
+
+networks:
+  tunnel:
+  # Set both variables to join the network of a Postgres server that already
+  # exists.
+  database:
+    name: ${DATABASE_NETWORK:-payment-platform_database}
+    external: ${DATABASE_NETWORK_EXTERNAL:-false}
+
 volumes:
   postgres:
   kafka:
+  webhooks:
+  certs:

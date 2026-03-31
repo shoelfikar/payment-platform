@@ -6,3 +6,23 @@
 	path = dashboard
 	url = ../payment-dashboard.git
 	branch = main
+[submodule "services/gateway-service"]
+	path = services/gateway-service
+	url = ../gateway-service.git
+	branch = main
+[submodule "services/webhook-service"]
+	path = services/webhook-service
+	url = ../webhook-service.git
+	branch = main
+[submodule "services/payment-service"]
+	path = services/payment-service
+	url = ../payment-service.git
+	branch = main
+[submodule "services/provider-service"]
+	path = services/provider-service
+	url = ../provider-service.git
+	branch = main
+[submodule "services/notification-service"]
+	path = services/notification-service
+	url = ../notification-service.git
+	branch = main

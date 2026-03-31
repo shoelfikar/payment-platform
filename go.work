@@ -2,5 +2,10 @@ go 1.27.5
 
 use (
 	.
+	./services/gateway-service
+	./services/notification-service
+	./services/payment-service
+	./services/provider-service
+	./services/webhook-service
 	./shared
 )

@@ -8,3 +8,5 @@
 .DS_Store
 CLAUDE.md
 docs/
+.secrets/
+experiments/
