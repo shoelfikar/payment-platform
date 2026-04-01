@@ -43,6 +43,8 @@ Tanpa `DOCKER_SSH_HOST=`, container berjalan di host SSH `homelab.local`. Ganti 
 
 Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`. Kosongkan nilai itu dan isi bagian `DATABASE_*` jika Anda memakai server Postgres 17 yang sudah ada.
 
+API terbuka di `http://127.0.0.1:18080` pada komputer yang menjalankan Docker. Buat API key dengan `make api-key MERCHANT=demo`, lalu ikuti contoh di [README gateway-service](https://github.com/shoelfikar/gateway-service#api).
+
 Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service.
 
 ## Batasan
