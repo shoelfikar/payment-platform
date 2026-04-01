@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps databases test lint vuln probe
+.PHONY: up down ps databases api-key test lint vuln probe
 
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
@@ -19,6 +19,10 @@ ps:
 # Creates the payment_* databases and users. Safe to run again.
 databases:
 	@set -a; . ./.env; set +a; $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) scripts/create-databases.sh
+
+# Shows a new API key once. Example: make api-key MERCHANT=demo
+api-key:
+	$(COMPOSE) exec gateway-service /app api-key create $(MERCHANT)
 
 test:
 	scripts/with-docker.sh go test -race -parallel 22 $(MODULES)
