@@ -130,6 +130,10 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+      XENDIT_WEBHOOK_TOKEN: ${XENDIT_WEBHOOK_TOKEN:?isi XENDIT_WEBHOOK_TOKEN di .env}
+    # The tunnel is the only way in from outside.
+    networks: [default, database, tunnel]
 
   payment-service:
     <<: *service
@@ -141,6 +145,7 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_payment:${PAYMENT_DB_PASSWORD:?isi PAYMENT_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_payment?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
       TLS_DIR: /certs
       PAYMENT_TTL: ${PAYMENT_TTL:-24h}
       OVO_LOCK: ${OVO_LOCK:-17m}
