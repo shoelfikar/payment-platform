@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps databases api-key test lint vuln probe
+.PHONY: up down ps databases api-key admin test lint vuln probe
 
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
@@ -23,6 +23,11 @@ databases:
 # Shows a new API key once. Example: make api-key MERCHANT=demo
 api-key:
 	$(COMPOSE) exec gateway-service /app api-key create $(MERCHANT)
+
+# The password is shown once. ACTION=reset-password replaces it and ends every
+# session of the admin.
+admin:
+	$(COMPOSE) exec gateway-service /app admin $(or $(ACTION),create) $(EMAIL)
 
 test:
 	scripts/with-docker.sh go test -race -parallel 22 $(MODULES)

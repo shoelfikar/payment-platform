@@ -45,6 +45,8 @@ Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`
 
 API terbuka di `http://127.0.0.1:18080` pada komputer yang menjalankan Docker. Buat API key dengan `make api-key MERCHANT=demo`, lalu ikuti contoh di [README gateway-service](https://github.com/shoelfikar/gateway-service#api).
 
+Dashboard belum ada di Compose. Buat admin dengan `make admin EMAIL=admin@example.com`, jalankan `pnpm --dir dashboard dev`, lalu buka `http://localhost:3000`.
+
 Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service.
 
 ## Batasan
