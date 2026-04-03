@@ -197,6 +197,31 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_notification:${NOTIFICATION_DB_PASSWORD:?isi NOTIFICATION_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_notification?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+      # Without these three, payments work but nobody is notified.
+      MERCHANT_ID: ${MERCHANT_ID:-}
+      MERCHANT_WEBHOOK_URL: ${MERCHANT_WEBHOOK_URL:-}
+      MERCHANT_WEBHOOK_SECRET: ${MERCHANT_WEBHOOK_SECRET:-}
+    networks: [default, database, merchant]
+
+  # A shop that receives our notifications. Starts only with
+  # COMPOSE_PROFILES=merchant.
+  merchant-example:
+    profiles: [merchant]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: cmd/merchant-example
+    environment:
+      MERCHANT_WEBHOOK_SECRET: ${MERCHANT_WEBHOOK_SECRET:-}
+    # It is not ours, so it cannot reach Kafka, Jaeger or a database.
+    networks: [merchant]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
 
   # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
   webhook-inbox:
@@ -230,6 +255,7 @@ services:
 
 networks:
   tunnel:
+  merchant:
   # Set both variables to join the network of a Postgres server that already
   # exists.
   database:

@@ -9,7 +9,7 @@ import (
 // An image from scratch has no CA certificates, so every HTTPS call fails. That
 // does not show up in tests that run outside a container.
 func TestImagesTrustHTTPS(t *testing.T) {
-	for _, path := range []string{"../deploy/Dockerfile.dev", "../services/provider-service/Dockerfile"} {
+	for _, path := range []string{"../deploy/Dockerfile.dev", "../services/provider-service/Dockerfile", "../services/notification-service/Dockerfile"} {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
