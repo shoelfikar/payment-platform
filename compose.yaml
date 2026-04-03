@@ -102,6 +102,8 @@ services:
       dockerfile: deploy/Dockerfile.dev
       args:
         PACKAGE: services/gateway-service
+    # Many logins at once took 64 MiB, because each password hash needs 19.
+    mem_limit: 128m
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_gateway:${GATEWAY_DB_PASSWORD:?isi GATEWAY_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_gateway?sslmode=disable
