@@ -50,7 +50,7 @@ Dashboard belum ada di Compose. Buat admin dengan `make admin EMAIL=admin@exampl
 
 Untuk mencoba notifikasi pelunasan, isi ketiga `MERCHANT_*` di `.env` dan tambahkan `merchant` ke `COMPOSE_PROFILES`. Merchant contoh mencatat `order paid` di log-nya satu kali per pembayaran. Formatnya ada di [README notification-service](https://github.com/shoelfikar/notification-service#notifikasi-yang-diterima-merchant).
 
-Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service.
+Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service. Pembuatan, pencarian, pelunasan, dan notifikasi satu pembayaran berada di satu trace, dan penerimaan webhook punya trace sendiri yang bertaut ke sana.
 
 ## Batasan
 
