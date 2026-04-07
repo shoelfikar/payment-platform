@@ -102,9 +102,25 @@ services:
       dockerfile: deploy/Dockerfile.dev
       args:
         PACKAGE: services/gateway-service
+    # Many logins at once took 64 MiB, because each password hash needs 19.
+    mem_limit: 128m
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_gateway:${GATEWAY_DB_PASSWORD:?isi GATEWAY_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_gateway?sslmode=disable
+      TLS_DIR: /certs
+      CHECKOUT_URL: ${CHECKOUT_URL:-http://localhost:3000/pay/}
+    ports:
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - type: volume
+        source: certs
+        target: /certs
+        read_only: true
+        volume:
+          subpath: gateway-service
+    depends_on:
+      dev-certs:
+        condition: service_completed_successfully
 
   webhook-service:
     <<: *service
@@ -116,6 +132,10 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+      XENDIT_WEBHOOK_TOKEN: ${XENDIT_WEBHOOK_TOKEN:?isi XENDIT_WEBHOOK_TOKEN di .env}
+    # The tunnel is the only way in from outside.
+    networks: [default, database, tunnel]
 
   payment-service:
     <<: *service
@@ -127,7 +147,12 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_payment:${PAYMENT_DB_PASSWORD:?isi PAYMENT_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_payment?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
       TLS_DIR: /certs
+      PAYMENT_TTL: ${PAYMENT_TTL:-24h}
+      OVO_LOCK: ${OVO_LOCK:-17m}
+      MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
+      REPLACE_AFTER: ${REPLACE_AFTER:-10s}
     volumes:
       - type: volume
         source: certs
@@ -150,6 +175,7 @@ services:
       <<: *environment
       DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
       TLS_DIR: /certs
+      XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:?isi XENDIT_SECRET_KEY di .env}
     volumes:
       - type: volume
         source: certs
@@ -171,6 +197,31 @@ services:
     environment:
       <<: *environment
       DATABASE_URL: postgres://payment_notification:${NOTIFICATION_DB_PASSWORD:?isi NOTIFICATION_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_notification?sslmode=disable
+      KAFKA_BROKERS: kafka:9092
+      # Without these three, payments work but nobody is notified.
+      MERCHANT_ID: ${MERCHANT_ID:-}
+      MERCHANT_WEBHOOK_URL: ${MERCHANT_WEBHOOK_URL:-}
+      MERCHANT_WEBHOOK_SECRET: ${MERCHANT_WEBHOOK_SECRET:-}
+    networks: [default, database, merchant]
+
+  # A shop that receives our notifications. Starts only with
+  # COMPOSE_PROFILES=merchant.
+  merchant-example:
+    profiles: [merchant]
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: cmd/merchant-example
+    environment:
+      MERCHANT_WEBHOOK_SECRET: ${MERCHANT_WEBHOOK_SECRET:-}
+    # It is not ours, so it cannot reach Kafka, Jaeger or a database.
+    networks: [merchant]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+    restart: unless-stopped
 
   # Stores sandbox webhooks. Starts only with COMPOSE_PROFILES=webhook.
   webhook-inbox:
@@ -204,6 +255,7 @@ services:
 
 networks:
   tunnel:
+  merchant:
   # Set both variables to join the network of a Postgres server that already
   # exists.
   database:

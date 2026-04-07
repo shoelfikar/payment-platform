@@ -8,7 +8,7 @@ Clone tanpa `--recurse-submodules` menghasilkan folder submodule kosong.
 
 Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin memilih provider untuk tiap metode bayar, dan pembayaran baru pindah ke provider cadangan saat provider utama terganggu.
 
-> Proyek ini sedang dibangun. Kelima service baru berisi kerangka, dan pembayaran belum bisa dibuat.
+> Proyek ini sedang dibangun. Yang sudah berjalan adalah pembayaran QRIS lewat sandbox Xendit, dari pembuatan sampai notifikasi ke merchant. Metode lain, Midtrans, DOKU, dan refund belum ada.
 
 ## Isi
 
@@ -16,6 +16,7 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 |---|---|
 | `compose.yaml` | Service, Kafka, Jaeger, dan Postgres opsional |
 | `deploy/` | Image pengembangan yang memakai isi folder lokal |
+| `cmd/merchant-example/` | Merchant contoh yang menerima dan memeriksa notifikasi |
 | `test/` | Uji yang membutuhkan container |
 | `services/gateway-service/` | Submodule [gateway-service](https://github.com/shoelfikar/gateway-service): REST publik, login, API key, rate limit |
 | `services/webhook-service/` | Submodule [webhook-service](https://github.com/shoelfikar/webhook-service): menerima dan memeriksa webhook provider |
@@ -32,7 +33,7 @@ Untuk mengembangkan dari cabang `develop`, pindahkan juga semua submodule: `git 
 Dibutuhkan Go 1.27.5, Node.js 26, pnpm, dan Docker Compose.
 
 ```bash
-cp .env.example .env              # lalu isi POSTGRES_PASSWORD dan kelima *_DB_PASSWORD
+cp .env.example .env              # lalu isi POSTGRES_PASSWORD, kelima *_DB_PASSWORD, dan XENDIT_SECRET_KEY
 docker compose up -d --wait postgres
 make databases DOCKER_SSH_HOST=   # satu database dan user per service
 make up DOCKER_SSH_HOST=          # Docker di komputer ini
@@ -43,7 +44,13 @@ Tanpa `DOCKER_SSH_HOST=`, container berjalan di host SSH `homelab.local`. Ganti 
 
 Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`. Kosongkan nilai itu dan isi bagian `DATABASE_*` jika Anda memakai server Postgres 17 yang sudah ada.
 
-Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service.
+API terbuka di `http://127.0.0.1:18080` pada komputer yang menjalankan Docker. Buat API key dengan `make api-key MERCHANT=demo`, lalu ikuti contoh di [README gateway-service](https://github.com/shoelfikar/gateway-service#api).
+
+Dashboard belum ada di Compose. Buat admin dengan `make admin EMAIL=admin@example.com`, jalankan `pnpm --dir dashboard dev`, lalu buka `http://localhost:3000`.
+
+Untuk mencoba notifikasi pelunasan, isi ketiga `MERCHANT_*` di `.env` dan tambahkan `merchant` ke `COMPOSE_PROFILES`. Merchant contoh mencatat `order paid` di log-nya satu kali per pembayaran. Formatnya ada di [README notification-service](https://github.com/shoelfikar/notification-service#notifikasi-yang-diterima-merchant).
+
+Jaeger terbuka di `http://127.0.0.1:16686` pada komputer yang menjalankan Docker. Cari di sana dengan `trace_id` dari log service. Pembuatan, pencarian, pelunasan, dan notifikasi satu pembayaran berada di satu trace, dan penerimaan webhook punya trace sendiri yang bertaut ke sana.
 
 ## Batasan
 
