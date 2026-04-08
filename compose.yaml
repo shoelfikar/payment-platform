@@ -149,6 +149,7 @@ services:
       DATABASE_URL: postgres://payment_payment:${PAYMENT_DB_PASSWORD:?isi PAYMENT_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_payment?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       TLS_DIR: /certs
+      CHECKOUT_URL: ${CHECKOUT_URL:-http://localhost:3000/pay/}
       PAYMENT_TTL: ${PAYMENT_TTL:-24h}
       OVO_LOCK: ${OVO_LOCK:-17m}
       MAX_ATTEMPTS: ${MAX_ATTEMPTS:-5}
