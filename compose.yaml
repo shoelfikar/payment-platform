@@ -109,6 +109,7 @@ services:
       DATABASE_URL: postgres://payment_gateway:${GATEWAY_DB_PASSWORD:?isi GATEWAY_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_gateway?sslmode=disable
       TLS_DIR: /certs
       CHECKOUT_URL: ${CHECKOUT_URL:-http://localhost:3000/pay/}
+    networks: [default, database, web]
     ports:
       - "127.0.0.1:18080:8080"
     volumes:
@@ -121,6 +122,30 @@ services:
     depends_on:
       dev-certs:
         condition: service_completed_successfully
+
+  # The payment page and the admin pages. It only talks to gateway-service.
+  dashboard:
+    build:
+      context: dashboard
+      dockerfile: ../deploy/Dockerfile.dashboard
+    environment:
+      GATEWAY_URL: http://gateway-service:8080
+    networks: [web]
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1:3000/login"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_interval: 1s
+      start_period: 30s
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    restart: unless-stopped
 
   webhook-service:
     <<: *service
@@ -255,6 +280,7 @@ services:
     restart: unless-stopped
 
 networks:
+  web:
   tunnel:
   merchant:
   # Set both variables to join the network of a Postgres server that already
