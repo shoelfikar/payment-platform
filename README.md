@@ -14,7 +14,7 @@ Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin me
 
 | Path | Isi |
 |---|---|
-| `compose.yaml` | Service, Kafka, Jaeger, dan Postgres opsional |
+| `compose.yaml` | Service, dashboard, Kafka, Jaeger, dan Postgres opsional |
 | `deploy/` | Image pengembangan yang memakai isi folder lokal |
 | `cmd/merchant-example/` | Merchant contoh yang menerima dan memeriksa notifikasi |
 | `test/` | Uji yang membutuhkan container |
@@ -46,7 +46,7 @@ Postgres ikut berjalan karena `.env.example` mengisi `COMPOSE_PROFILES=postgres`
 
 API terbuka di `http://127.0.0.1:18080` pada komputer yang menjalankan Docker. Buat API key dengan `make api-key MERCHANT=demo`, lalu ikuti contoh di [README gateway-service](https://github.com/shoelfikar/gateway-service#api).
 
-Dashboard belum ada di Compose. Buat admin dengan `make admin EMAIL=admin@example.com`, jalankan `pnpm --dir dashboard dev`, lalu buka `http://localhost:3000`.
+Dashboard dan halaman bayar terbuka di `http://localhost:3000` pada komputer yang menjalankan Docker. Buat admin dengan `make admin EMAIL=admin@example.com`, lalu masuk di sana. Jika Docker berjalan di komputer lain, teruskan port-nya dengan `ssh -L 3000:127.0.0.1:3000 <host>` dan tetap buka lewat `localhost`, karena sesi login hanya disimpan browser lewat HTTPS atau `localhost`.
 
 Untuk mencoba notifikasi pelunasan, isi ketiga `MERCHANT_*` di `.env` dan tambahkan `merchant` ke `COMPOSE_PROFILES`. Merchant contoh mencatat `order paid` di log-nya satu kali per pembayaran. Formatnya ada di [README notification-service](https://github.com/shoelfikar/notification-service#notifikasi-yang-diterima-merchant).
 
