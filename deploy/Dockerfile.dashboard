@@ -4,6 +4,7 @@ RUN npm install -g pnpm@12.29.0
 ENV NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches ./patches
 
 # On its own, so a change in the code does not copy the packages again.
 FROM base AS packages
