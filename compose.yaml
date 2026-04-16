@@ -130,6 +130,8 @@ services:
       dockerfile: ../deploy/Dockerfile.dashboard
     environment:
       GATEWAY_URL: http://gateway-service:8080
+      # The address in the examples of the API documentation.
+      API_URL: ${API_URL:-http://localhost:18080}
     networks: [web]
     ports:
       - "127.0.0.1:3000:3000"
