@@ -12,7 +12,8 @@ RUN pnpm install --prod --frozen-lockfile
 FROM base AS build
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm build
+# The build cache is about 100 MB, and nothing reads it later.
+RUN pnpm build && rm -r .next/cache
 
 FROM node:26.15.1-alpine
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
