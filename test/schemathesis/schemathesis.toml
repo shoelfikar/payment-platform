@@ -1,0 +1,101 @@
+workers = 4
+continue-on-failure = true
+request-timeout = 40
+hooks = "hooks.py"
+
+# A run in which an operation never gets past its first check proves nothing.
+[warnings]
+display = ["missing_auth", "missing_test_data"]
+fail-on = true
+
+[cache]
+enabled = false
+
+[auth]
+auto-signup = false
+
+[auth.openapi.merchantKey]
+bearer = "${API_KEY}"
+
+# A logout in the test ends the session, and then the next request logs in again.
+[auth.dynamic.openapi.adminSession]
+path = "/v1/admin/session"
+payload = { email = "fuzz@example.com", password = "${ADMIN_PASSWORD}" }
+extract_selector = "/token"
+
+# The defaults also allow a 403, a 429 and any 5xx.
+[checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "404", "409"]
+
+[dictionaries.payments]
+from-operation = "GET /v1/admin/payments"
+pointer = "/payments/*/id"
+
+[dictionaries.refundable]
+from-operation = "GET /v1/admin/payments"
+parameters = { "query.method" = "qris" }
+pointer = "/payments/*/id"
+
+[dictionaries.refunds]
+from-operation = "GET /v1/admin/payments/{id}"
+parameters = { "path.id" = "00000000-0000-7000-8000-000000000001" }
+pointer = "/refunds/*/id"
+
+[dictionaries.reviews]
+from-operation = "GET /v1/admin/reviews"
+pointer = "/reviews/*/id"
+
+[dictionaries.payment_in_review]
+values = ["00000000-0000-7000-8000-000000000001"]
+
+# Small enough for many refunds of one payment. The last digit is the fate that
+# fake-xendit gives them, and 2 and 4 block the payment for the next refunds.
+[dictionaries.refund_amounts]
+values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19, 20]
+
+[dictionaries.email]
+values = ["fuzz@example.com"]
+
+[dictionaries.password]
+values = ["${ADMIN_PASSWORD}"]
+
+[[operations]]
+include-name = "POST /v1/admin/session"
+parameters = { "body.email" = { dictionary = "email", probability = 0.7 }, "body.password" = { dictionary = "password", probability = 0.7 } }
+
+[[operations]]
+include-path-regex = "^/v1/(admin/)?payments/\\{id\\}$"
+parameters = { "path.id" = { dictionary = "payments", probability = 0.8 } }
+
+[[operations]]
+include-path = "/v1/admin/payments/{id}/refunds/{refund}/decision"
+parameters = { "path.id" = { dictionary = "payment_in_review", probability = 0.9 }, "path.refund" = { dictionary = "refunds", probability = 0.9 } }
+
+[[operations]]
+include-path = "/v1/admin/reviews/{id}/done"
+parameters = { "path.id" = { dictionary = "reviews", probability = 0.8 } }
+
+[[operations]]
+include-path-regex = "/refunds$"
+parameters = { "path.id" = { dictionary = "refundable", probability = 0.8 }, "body.amount_idr" = { dictionary = "refund_amounts", probability = 0.7 } }
+
+# These rules are in the text of the contract, but no schema can express them: va
+# and ovo have no refunds, and a refund cannot exceed what is left. Each of them
+# has a 422 with its own code.
+[[operations]]
+include-path-regex = "/refunds$"
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "404", "409", "422"]
+
+[[operations]]
+include-name = "POST /v1/payments"
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401"]
+
+# A wrong token ends nothing, and the contract says so.
+[[operations]]
+include-name = "DELETE /v1/admin/session"
+[operations.checks]
+ignored_auth.enabled = false
+missing_required_header.enabled = false
+negative_data_rejection.enabled = false

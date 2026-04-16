@@ -1,0 +1,62 @@
+# Added to compose.yaml by scripts/fuzz-api.sh. It runs the real services with a
+# fake Xendit, and no container here can reach the internet.
+services:
+  gateway-service:
+    ports: !reset []
+    restart: "no"
+    networks: !override [default, database]
+
+  payment-service:
+    restart: "no"
+    environment:
+      # Short, so that every state of a payment comes up in one run.
+      REPLACE_AFTER: 2s
+
+  provider-service:
+    restart: "no"
+    environment:
+      SSL_CERT_FILE: /fake/ca.pem
+    volumes:
+      - type: volume
+        source: fake
+        target: /fake
+        read_only: true
+    depends_on:
+      fake-xendit:
+        condition: service_started
+
+  fake-xendit:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: cmd/fake-xendit
+    command: [/certs/ca.pem]
+    networks:
+      default:
+        aliases: [api.xendit.co]
+    volumes:
+      - fake:/certs
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 64m
+
+  schemathesis:
+    profiles: [run]
+    build:
+      context: .
+      dockerfile: test/schemathesis/Dockerfile
+    environment:
+      API_KEY: ${API_KEY:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    mem_limit: 1g
+
+networks:
+  default:
+    internal: true
+  database:
+    internal: true
+
+volumes:
+  fake:

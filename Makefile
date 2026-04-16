@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps databases api-key admin test lint vuln probe
+.PHONY: up down ps databases api-key admin test lint vuln fuzz probe
 
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
@@ -38,6 +38,12 @@ lint:
 
 vuln:
 	go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 $(MODULES)
+
+# Sends generated requests to the real services and compares every answer with
+# openapi.yaml. It has its own databases, a fake Xendit and no internet.
+# Example: make fuzz ARGS="--seed 42"
+fuzz:
+	scripts/fuzz-api.sh $(ARGS)
 
 # Example: make probe PROVIDER=midtrans METHODS="qris va"
 # ACTION=duplicate sends the same reference several times.
