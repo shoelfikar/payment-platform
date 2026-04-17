@@ -8,7 +8,7 @@ Clone tanpa `--recurse-submodules` menghasilkan folder submodule kosong.
 
 Satu API dan satu dashboard untuk mengelola Xendit, Midtrans, dan DOKU. Admin memilih provider untuk tiap metode bayar, dan pembayaran baru pindah ke provider cadangan saat provider utama terganggu.
 
-> Proyek ini sedang dibangun. Yang sudah berjalan adalah pembayaran QRIS, virtual account BCA, OVO, DANA, dan ShopeePay lewat sandbox Xendit, dari pembuatan sampai notifikasi ke merchant, serta refund untuk QRIS, DANA, dan ShopeePay. Midtrans dan DOKU belum ada.
+> Proyek ini sedang dibangun. Yang sudah berjalan adalah pembayaran QRIS, virtual account BCA, OVO, DANA, dan ShopeePay lewat sandbox Xendit, dari pembuatan sampai notifikasi ke merchant, serta refund untuk QRIS, DANA, dan ShopeePay. Virtual account BCA juga berjalan lewat sandbox Midtrans. QRIS lewat Midtrans sudah bisa dibuat, tetapi belum diuji sampai lunas. DOKU belum ada.
 
 ## Isi
 
