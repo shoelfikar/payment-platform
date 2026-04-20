@@ -161,6 +161,8 @@ services:
       DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       XENDIT_WEBHOOK_TOKEN: ${XENDIT_WEBHOOK_TOKEN:?isi XENDIT_WEBHOOK_TOKEN di .env}
+      # Without it, there is no address for the webhooks of Midtrans.
+      MIDTRANS_SIGNATURE_KEY: ${MIDTRANS_SIGNATURE_KEY:-}
     # The tunnel is the only way in from outside.
     networks: [default, database, tunnel]
 
