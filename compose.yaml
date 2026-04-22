@@ -163,6 +163,10 @@ services:
       XENDIT_WEBHOOK_TOKEN: ${XENDIT_WEBHOOK_TOKEN:?isi XENDIT_WEBHOOK_TOKEN di .env}
       # Without it, there is no address for the webhooks of Midtrans.
       MIDTRANS_SIGNATURE_KEY: ${MIDTRANS_SIGNATURE_KEY:-}
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      # The same for DOKU.
+      DOKU_PUBLIC_KEY: ${DOKU_PUBLIC_KEY:-}
     # The tunnel is the only way in from outside.
     networks: [default, database, tunnel]
 
