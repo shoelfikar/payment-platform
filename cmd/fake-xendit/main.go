@@ -12,22 +12,17 @@
 package main
 
 import (
-	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/json"
-	"encoding/pem"
 	"log"
-	"math/big"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/shoelfikar/payment-platform/internal/selfsigned"
 )
 
 const host = "api.xendit.co"
@@ -191,31 +186,11 @@ func (f *fake) routes() http.Handler {
 	})
 }
 
-// certificate makes a certificate for host that signs itself.
-func certificate() (tls.Certificate, []byte, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return tls.Certificate{}, nil, err
-	}
-	t := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "fake " + host}, DNSNames: []string{host},
-		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, t, t, &key.PublicKey, key)
-	if err != nil {
-		return tls.Certificate{}, nil, err
-	}
-	var out bytes.Buffer
-	err = pem.Encode(&out, &pem.Block{Type: "CERTIFICATE", Bytes: der})
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, out.Bytes(), err
-}
-
 func main() {
 	if len(os.Args) != 2 {
 		log.Fatal("usage: fake-xendit <file for its certificate>")
 	}
-	cert, ca, err := certificate()
+	cert, ca, err := selfsigned.New(host)
 	if err != nil {
 		log.Fatal(err)
 	}

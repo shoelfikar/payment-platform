@@ -1,0 +1,45 @@
+# Added to compose.yaml, this replaces Midtrans with cmd/simulator. It needs
+# throwaway credentials, and the simulator does not start with real ones.
+services:
+  simulator:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.dev
+      args:
+        PACKAGE: cmd/simulator
+    command: [/certs/ca.pem]
+    environment:
+      PAY_AFTER: ${PAY_AFTER:-3s}
+      MIDTRANS_SECRET_KEY: ${MIDTRANS_SECRET_KEY:-}
+      MIDTRANS_SIGNATURE_KEY: ${MIDTRANS_SIGNATURE_KEY:-}
+      MIDTRANS_WEBHOOK_URL: http://webhook-service:8080/webhooks/midtrans
+      # DANA needs these four.
+      MIDTRANS_BI_SNAP_CLIENT_ID: ${MIDTRANS_BI_SNAP_CLIENT_ID:-}
+      MIDTRANS_BI_SNAP_CLIENT_SECRET: ${MIDTRANS_BI_SNAP_CLIENT_SECRET:-}
+      MIDTRANS_BI_SNAP_PARTNER_ID: ${MIDTRANS_BI_SNAP_PARTNER_ID:-}
+      MIDTRANS_PUBLIC_KEY: ${MIDTRANS_PUBLIC_KEY:-}
+    networks:
+      default:
+        aliases: [api.sandbox.midtrans.com, merchants.sbx.midtrans.com]
+    volumes:
+      - simulator:/certs
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  provider-service:
+    environment:
+      # Added to the usual certificates, so the other providers still work.
+      SSL_CERT_DIR: /simulator
+    volumes:
+      - type: volume
+        source: simulator
+        target: /simulator
+        read_only: true
+    depends_on:
+      simulator:
+        condition: service_started
+
+volumes:
+  simulator:

@@ -1,0 +1,358 @@
+{
+	"create again": {
+		"body": {
+			"id": "*",
+			"status_code": "406",
+			"status_message": "The request could not be completed due to a conflict with the current state of the target resource, please try again"
+		},
+		"http": 200
+	},
+	"create qris": {
+		"body": {
+			"acquirer": "gopay",
+			"actions": [
+				{
+					"method": "GET",
+					"name": "generate-qr-code",
+					"url": "*"
+				},
+				{
+					"method": "GET",
+					"name": "generate-qr-code-v2",
+					"url": "*"
+				}
+			],
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "qris",
+			"qr_string": "*",
+			"status_code": "201",
+			"status_message": "Qris transaction is created",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time"
+		},
+		"http": 200
+	},
+	"create unsupported": {
+		"body": {
+			"id": "*",
+			"status_code": "400",
+			"status_message": "One or more parameters in the payload is invalid.",
+			"validation_messages": [
+				"payment_type is not supported: dana"
+			]
+		},
+		"http": 400
+	},
+	"create va": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "bank_transfer",
+			"status_code": "201",
+			"status_message": "Success, Bank Transfer transaction is created",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		},
+		"http": 200
+	},
+	"refund nothing": {
+		"body": {
+			"id": "*",
+			"status_code": "400",
+			"status_message": "One or more parameters in the payload is invalid.",
+			"validation_messages": [
+				"refundRequest.amount must be between 0.01 - 999999999.00"
+			]
+		},
+		"http": 400
+	},
+	"refund too much": {
+		"body": {
+			"id": "*",
+			"status_code": "414",
+			"status_message": "Refund request is rejected due to invalid amount."
+		},
+		"http": 200
+	},
+	"refund unknown": {
+		"body": {
+			"id": "*",
+			"status_code": "404",
+			"status_message": "Transaction doesn't exist."
+		},
+		"http": 200
+	},
+	"refund unpaid": {
+		"body": {
+			"id": "*",
+			"status_code": "412",
+			"status_message": "Merchant cannot modify the status of the transaction."
+		},
+		"http": 200
+	},
+	"refund va": {
+		"body": {
+			"id": "*",
+			"status_code": "418",
+			"status_message": "Payment Provider doesn't allow refund within this time"
+		},
+		"http": 200
+	},
+	"status qris expire": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "qris",
+			"signature_key": "*",
+			"status_code": "407",
+			"status_message": "Success, transaction is found",
+			"transaction_id": "*",
+			"transaction_status": "expire",
+			"transaction_time": "time"
+		},
+		"http": 200
+	},
+	"status qris pending": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "qris",
+			"signature_key": "*",
+			"status_code": "201",
+			"status_message": "Success, transaction is found",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time"
+		},
+		"http": 200
+	},
+	"status unknown": {
+		"body": {
+			"id": "*",
+			"status_code": "404",
+			"status_message": "Transaction doesn't exist."
+		},
+		"http": 200
+	},
+	"status va expire": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"signature_key": "*",
+			"status_code": "407",
+			"status_message": "Success, transaction is found",
+			"transaction_id": "*",
+			"transaction_status": "expire",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		},
+		"http": 200
+	},
+	"status va pending": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"signature_key": "*",
+			"status_code": "201",
+			"status_message": "Success, transaction is found",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		},
+		"http": 200
+	},
+	"status va settlement": {
+		"body": {
+			"currency": "IDR",
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"settlement_time": "time",
+			"signature_key": "*",
+			"status_code": "200",
+			"status_message": "Success, transaction is found",
+			"transaction_id": "*",
+			"transaction_status": "settlement",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		},
+		"http": 200
+	},
+	"webhook qris expire": {
+		"body": {
+			"currency": "IDR",
+			"customer_details": {},
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "qris",
+			"signature_key": "*",
+			"status_code": "202",
+			"status_message": "midtrans payment notification",
+			"transaction_id": "*",
+			"transaction_status": "expire",
+			"transaction_time": "time",
+			"transaction_type": "off-us"
+		}
+	},
+	"webhook qris pending": {
+		"body": {
+			"currency": "IDR",
+			"customer_details": {},
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_type": "qris",
+			"signature_key": "*",
+			"status_code": "201",
+			"status_message": "midtrans payment notification",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time",
+			"transaction_type": "off-us"
+		}
+	},
+	"webhook va expire": {
+		"body": {
+			"currency": "IDR",
+			"customer_details": {},
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"signature_key": "*",
+			"status_code": "202",
+			"status_message": "midtrans payment notification",
+			"transaction_id": "*",
+			"transaction_status": "expire",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		}
+	},
+	"webhook va pending": {
+		"body": {
+			"currency": "IDR",
+			"customer_details": {},
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"signature_key": "*",
+			"status_code": "201",
+			"status_message": "midtrans payment notification",
+			"transaction_id": "*",
+			"transaction_status": "pending",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		}
+	},
+	"webhook va settlement": {
+		"body": {
+			"currency": "IDR",
+			"customer_details": {},
+			"expiry_time": "time",
+			"fraud_status": "accept",
+			"gross_amount": "10000.00",
+			"merchant_id": "*",
+			"order_id": "*",
+			"payment_amounts": [],
+			"payment_type": "bank_transfer",
+			"settlement_time": "time",
+			"signature_key": "*",
+			"status_code": "200",
+			"status_message": "midtrans payment notification",
+			"transaction_id": "*",
+			"transaction_status": "settlement",
+			"transaction_time": "time",
+			"va_numbers": [
+				{
+					"bank": "bca",
+					"va_number": "*"
+				}
+			]
+		}
+	},
+	"wrong key": {
+		"body": {
+			"error": "Unauthorized"
+		},
+		"http": 401
+	}
+}
