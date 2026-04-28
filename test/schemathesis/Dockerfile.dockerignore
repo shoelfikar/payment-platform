@@ -1,0 +1,3 @@
+*
+!test/schemathesis
+!services/gateway-service/openapi.yaml

@@ -130,6 +130,8 @@ services:
       dockerfile: ../deploy/Dockerfile.dashboard
     environment:
       GATEWAY_URL: http://gateway-service:8080
+      # The address in the examples of the API documentation.
+      API_URL: ${API_URL:-http://localhost:18080}
     networks: [web]
     ports:
       - "127.0.0.1:3000:3000"
@@ -159,6 +161,12 @@ services:
       DATABASE_URL: postgres://payment_webhook:${WEBHOOK_DB_PASSWORD:?isi WEBHOOK_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_webhook?sslmode=disable
       KAFKA_BROKERS: kafka:9092
       XENDIT_WEBHOOK_TOKEN: ${XENDIT_WEBHOOK_TOKEN:?isi XENDIT_WEBHOOK_TOKEN di .env}
+      # Without it, there is no address for the webhooks of Midtrans.
+      MIDTRANS_SIGNATURE_KEY: ${MIDTRANS_SIGNATURE_KEY:-}
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      # The same for DOKU.
+      DOKU_PUBLIC_KEY: ${DOKU_PUBLIC_KEY:-}
     # The tunnel is the only way in from outside.
     networks: [default, database, tunnel]
 
@@ -202,6 +210,22 @@ services:
       DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
       TLS_DIR: /certs
       XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:?isi XENDIT_SECRET_KEY di .env}
+      # A provider without credentials is never used.
+      MIDTRANS_SECRET_KEY: ${MIDTRANS_SECRET_KEY:-}
+      MIDTRANS_BI_SNAP_CLIENT_ID: ${MIDTRANS_BI_SNAP_CLIENT_ID:-}
+      MIDTRANS_BI_SNAP_CLIENT_SECRET: ${MIDTRANS_BI_SNAP_CLIENT_SECRET:-}
+      MIDTRANS_BI_SNAP_PARTNER_ID: ${MIDTRANS_BI_SNAP_PARTNER_ID:-}
+      MIDTRANS_PRIVATE_KEY: ${MIDTRANS_PRIVATE_KEY:-}
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      DOKU_PRIVATE_KEY: ${DOKU_PRIVATE_KEY:-}
+      DOKU_QRIS_MERCHANT_ID: ${DOKU_QRIS_MERCHANT_ID:-}
+      DOKU_QRIS_TERMINAL_ID: ${DOKU_QRIS_TERMINAL_ID:-}
+      PROVIDERS_QRIS: ${PROVIDERS_QRIS:-}
+      PROVIDERS_VA: ${PROVIDERS_VA:-}
+      PROVIDERS_OVO: ${PROVIDERS_OVO:-}
+      PROVIDERS_DANA: ${PROVIDERS_DANA:-}
+      PROVIDERS_SHOPEEPAY: ${PROVIDERS_SHOPEEPAY:-}
     volumes:
       - type: volume
         source: certs
