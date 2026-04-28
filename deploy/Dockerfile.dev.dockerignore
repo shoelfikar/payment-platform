@@ -7,5 +7,7 @@
 !services
 !cmd/fake-xendit
 !cmd/merchant-example
+!cmd/simulator
+!internal/selfsigned
 **/.git
 **/.env*
