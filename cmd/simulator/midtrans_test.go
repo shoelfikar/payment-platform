@@ -232,6 +232,20 @@ func TestRecordings(t *testing.T) {
 			check("webhook "+name+" expire", 0, s.webhooks[1])
 		}
 
+		s = open(t, 0)
+		s.faults.active = []*fault{{Kind: "slow", Delay: 3 * time.Second, Times: 1}}
+		go s.send("POST", "/v2/charge", order("qris", "a", nil), "Idempotency-Key", "k")
+		time.Sleep(time.Second)
+		code, got = s.send("POST", "/v2/charge", order("qris", "a", nil), "Idempotency-Key", "k")
+		check("create busy", code, got)
+		if code, _ = s.send("POST", "/v2/charge", order("qris", "b", nil), "Idempotency-Key", "other"); code != 200 {
+			t.Errorf("another key at the same time: HTTP %d", code)
+		}
+		time.Sleep(3 * time.Second)
+		if code, got = s.send("POST", "/v2/charge", order("qris", "a", nil), "Idempotency-Key", "k"); code != 200 || got["order_id"] != "a" {
+			t.Errorf("the same key after the answer: HTTP %d %v", code, got)
+		}
+
 		s = open(t, time.Second)
 		s.send("POST", "/v2/charge", order("bank_transfer", "a", nil))
 		time.Sleep(2 * time.Second)

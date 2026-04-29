@@ -1,6 +1,12 @@
 # Added to compose.yaml, this replaces Midtrans and DOKU with cmd/simulator. It
 # needs throwaway credentials, and the simulator does not start with real ones. A
 # provider without credentials is left out.
+#
+# A running simulator can be slow, fail, lose its answers or send each webhook
+# twice. This loses the answer to the next create at DOKU:
+#   docker compose -f compose.yaml -f test/simulator/compose.yaml \
+#     exec simulator /app fault -provider doku -on create -times 1 drop
+# "fault off" ends every fault, and "fault -h" shows them all.
 services:
   simulator:
     build:

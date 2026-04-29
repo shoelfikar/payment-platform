@@ -651,7 +651,7 @@ func TestProviders(t *testing.T) {
 		"only DOKU":     {dokuEnv(), []string{hostDoku}, []string{hostMidtrans}},
 		"both":          {both, []string{hostMidtrans, hostMidtransSNAP, hostDoku}, []string{"example.com"}},
 	} {
-		h, err := routes(tt.env, 0)
+		h, err := routes(tt.env, 0, &faults{})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -686,7 +686,7 @@ func TestProviders(t *testing.T) {
 		"no merchant key":   dokuEnv("DOKU_MERCHANT_PUBLIC_KEY", ""),
 		"no key of its own": dokuEnv("DOKU_WEBHOOK_PRIVATE_KEY", ""),
 	} {
-		if _, err := routes(env, 0); err == nil {
+		if _, err := routes(env, 0, &faults{}); err == nil {
 			t.Errorf("the simulator starts with %s", name)
 		}
 	}
