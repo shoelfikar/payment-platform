@@ -209,8 +209,11 @@ services:
       <<: *environment
       DATABASE_URL: postgres://payment_provider:${PROVIDER_DB_PASSWORD:?isi PROVIDER_DB_PASSWORD di .env}@${DATABASE_HOST:-postgres:5432}/payment_provider?sslmode=disable
       TLS_DIR: /certs
-      XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:?isi XENDIT_SECRET_KEY di .env}
-      # A provider without credentials is never used.
+      # Encrypts the credentials in the database.
+      CREDENTIALS_KEY: ${CREDENTIALS_KEY:?isi CREDENTIALS_KEY di .env}
+      # The first start stores these credentials. To replace stored ones, use
+      # `make credentials`. A provider without credentials is never used.
+      XENDIT_SECRET_KEY: ${XENDIT_SECRET_KEY:-}
       MIDTRANS_SECRET_KEY: ${MIDTRANS_SECRET_KEY:-}
       MIDTRANS_BI_SNAP_CLIENT_ID: ${MIDTRANS_BI_SNAP_CLIENT_ID:-}
       MIDTRANS_BI_SNAP_CLIENT_SECRET: ${MIDTRANS_BI_SNAP_CLIENT_SECRET:-}

@@ -48,6 +48,7 @@ You need Git, Make, and Docker with Compose. You also need a Xendit account in t
 	|---|---|
 	| `POSTGRES_PASSWORD` | A password that you choose |
 	| `GATEWAY_DB_PASSWORD`, `WEBHOOK_DB_PASSWORD`, `PAYMENT_DB_PASSWORD`, `PROVIDER_DB_PASSWORD`, `NOTIFICATION_DB_PASSWORD` | One password per service, with only letters and digits. `openssl rand -hex 24` makes one |
+	| `CREDENTIALS_KEY` | The key that encrypts the provider credentials in the database. `openssl rand -base64 32` makes one |
 	| `XENDIT_SECRET_KEY` | The secret key of your Xendit account in test mode. It starts with `xnd_development_` |
 	| `XENDIT_WEBHOOK_TOKEN` | The webhook verification token from the Xendit dashboard |
 
@@ -147,6 +148,16 @@ The [notification-service README](https://github.com/shoelfikar/notification-ser
 Xendit takes every payment until you change the settings. `.env.example` lists the variables for Midtrans and DOKU, with comments in Indonesian. The [provider-service README](https://github.com/shoelfikar/provider-service#configuration) explains them.
 
 Set the order of the providers per method, and run `make up` again. For example, `PROVIDERS_VA=doku,xendit` sends new virtual accounts to DOKU first.
+
+`provider-service` encrypts the credentials and stores them when it first starts with them. After that, it uses the stored credentials. To replace the credentials of a provider, set all of its variables in `.env`, and then run this command:
+
+```bash
+make credentials
+```
+
+The command replaces the credentials of every provider that has some in `.env`. It then restarts `provider-service`.
+
+Keep a copy of `CREDENTIALS_KEY` outside the database. Without it, nobody can read the stored credentials.
 
 ## Use your own Postgres server
 
