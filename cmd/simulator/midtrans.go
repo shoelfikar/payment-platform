@@ -55,7 +55,8 @@ type midtrans struct {
 	webhookURL string
 	client     *http.Client
 	// snap is nil without credentials. Only DANA needs it.
-	snap *snap
+	snap   *snap
+	faults *faults
 
 	mu      sync.Mutex
 	byID    map[string]*payment
@@ -64,6 +65,8 @@ type midtrans struct {
 	byExternalID map[string]*payment
 	// answers has what a create answered, by its Idempotency-Key.
 	answers map[string][]byte
+	// busy has the keys of the creates that are not answered yet.
+	busy    map[string]bool
 	refunds int
 }
 
@@ -72,7 +75,8 @@ func newMidtrans(env func(string) string) (*midtrans, error) {
 		serverKey: env("MIDTRANS_SECRET_KEY"), signatureKey: env("MIDTRANS_SIGNATURE_KEY"), webhookURL: env("MIDTRANS_WEBHOOK_URL"),
 		// Midtrans does not follow 301, 302 and 303, and we have no use for 307.
 		client: &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		byID:   map[string]*payment{}, byOrder: map[string]*payment{}, byExternalID: map[string]*payment{}, answers: map[string][]byte{},
+		byID:   map[string]*payment{}, byOrder: map[string]*payment{}, byExternalID: map[string]*payment{}, answers: map[string][]byte{}, busy: map[string]bool{},
+		faults: &faults{},
 	}
 	// With a real key, payments of the real stack could end up here.
 	if !strings.HasPrefix(m.serverKey, fakeKey) {
@@ -88,13 +92,13 @@ func newMidtrans(env func(string) string) (*midtrans, error) {
 
 func (m *midtrans) routes() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v2/charge", m.withKey(m.charge))
-	mux.HandleFunc("GET /v2/{id}/status", m.withKey(m.status))
-	mux.HandleFunc("POST /v2/{id}/refund", m.withKey(m.refund))
+	mux.HandleFunc("POST /v2/charge", m.withKey(m.oneByOne(m.faults.wrap("midtrans", "create", m.charge))))
+	mux.HandleFunc("GET /v2/{id}/status", m.withKey(m.faults.wrap("midtrans", "find", m.status)))
+	mux.HandleFunc("POST /v2/{id}/refund", m.withKey(m.faults.wrap("midtrans", "refund", m.refund)))
 	if m.snap != nil {
-		mux.HandleFunc("POST /v1.0/access-token/b2b", m.snap.token)
-		mux.HandleFunc("POST /v1.0/debit/payment-host-to-host", m.createDANA)
-		mux.HandleFunc("POST /v1.0/debit/status", m.statusDANA)
+		mux.HandleFunc("POST /v1.0/access-token/b2b", m.faults.wrap("midtrans", "token", m.snap.token))
+		mux.HandleFunc("POST /v1.0/debit/payment-host-to-host", m.faults.wrap("midtrans", "create", m.createDANA))
+		mux.HandleFunc("POST /v1.0/debit/status", m.faults.wrap("midtrans", "find", m.statusDANA))
 	}
 	return mux
 }
@@ -105,6 +109,43 @@ func (m *midtrans) withKey(next http.HandlerFunc) http.HandlerFunc {
 			answer(w, http.StatusUnauthorized, map[string]any{"error": "Unauthorized"})
 			return
 		}
+		next(w, r)
+	}
+}
+
+// idempotencyKey ignores a key that is too long, because Midtrans does.
+// https://docs.midtrans.com/reference/api-headers
+func idempotencyKey(r *http.Request) string {
+	if key := r.Header.Get("Idempotency-Key"); len(key) <= 46 {
+		return key
+	}
+	return ""
+}
+
+// oneByOne refuses a key while the first request with it is in progress. The
+// sandbox sometimes lets both through, and then makes two payments.
+func (m *midtrans) oneByOne(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		key := idempotencyKey(r)
+		if key == "" {
+			next(w, r)
+			return
+		}
+		m.mu.Lock()
+		busy := m.busy[key]
+		m.busy[key] = true
+		m.mu.Unlock()
+		if busy {
+			answer(w, http.StatusAccepted, map[string]any{
+				"id": uuid.New().String(), "status_message": "Received multiple request with the same idempotency key, while the first request is on process. Please try again",
+			})
+			return
+		}
+		defer func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			delete(m.busy, key)
+		}()
 		next(w, r)
 	}
 }
@@ -156,14 +197,9 @@ func (m *midtrans) charge(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// Only a create that worked is kept, for five minutes, and the body does not
-	// matter. A longer key is ignored.
+	// matter.
 	// https://docs.midtrans.com/reference/api-headers
-	// shortcut: a create takes no time here, so 202 for a key in use comes with
-	// the delay of F5-T3
-	key := r.Header.Get("Idempotency-Key")
-	if len(key) > 46 {
-		key = ""
-	}
+	key := idempotencyKey(r)
 	if old := m.answers[key]; key != "" && old != nil {
 		answer(w, http.StatusOK, json.RawMessage(old))
 		return
@@ -441,7 +477,7 @@ func (m *midtrans) notify(p *payment, code string, wait time.Duration) {
 		}
 	}
 	body, _ := json.Marshal(out)
-	go func() {
+	deliver := func() {
 		time.Sleep(wait)
 		for i := 0; ; i++ {
 			code, err := m.send(body)
@@ -453,7 +489,10 @@ func (m *midtrans) notify(p *payment, code string, wait time.Duration) {
 			}
 			time.Sleep(resendAfter[i]/4 + mathrand.N(resendAfter[i]*3/4))
 		}
-	}()
+	}
+	for range m.faults.webhooks("midtrans") {
+		go deliver()
+	}
 }
 
 // send returns the code 0 without an answer.

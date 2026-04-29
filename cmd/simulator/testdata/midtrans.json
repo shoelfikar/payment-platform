@@ -7,6 +7,13 @@
 		},
 		"http": 200
 	},
+	"create busy": {
+		"body": {
+			"id": "*",
+			"status_message": "Received multiple request with the same idempotency key, while the first request is on process. Please try again"
+		},
+		"http": 202
+	},
 	"create qris": {
 		"body": {
 			"acquirer": "gopay",

@@ -5,13 +5,18 @@
 // Its answers have the form of our recordings of the sandboxes. A rule without a
 // recording names its page in the docs. It shares no code with the adapters, so
 // that it can find a mistake there.
+//
+// "simulator fault" makes a running simulator slow, or makes it fail, lose its
+// answers or send a webhook twice.
 package main
 
 import (
 	"cmp"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"time"
@@ -22,7 +27,7 @@ import (
 const hostMidtrans, hostMidtransSNAP, hostDoku = "api.sandbox.midtrans.com", "merchants.sbx.midtrans.com", "api-sandbox.doku.com"
 
 // routes has the providers that have credentials.
-func routes(env func(string) string, payAfter time.Duration) (http.Handler, error) {
+func routes(env func(string) string, payAfter time.Duration, f *faults) (http.Handler, error) {
 	mux := http.NewServeMux()
 	none := true
 	if env("MIDTRANS_SECRET_KEY") != "" {
@@ -30,7 +35,7 @@ func routes(env func(string) string, payAfter time.Duration) (http.Handler, erro
 		if err != nil {
 			return nil, err
 		}
-		m.payAfter, none = payAfter, false
+		m.payAfter, m.faults, none = payAfter, f, false
 		mux.Handle(hostMidtrans+"/", m.routes())
 		mux.Handle(hostMidtransSNAP+"/", m.routes())
 	}
@@ -39,7 +44,7 @@ func routes(env func(string) string, payAfter time.Duration) (http.Handler, erro
 		if err != nil {
 			return nil, err
 		}
-		d.payAfter, none = payAfter, false
+		d.payAfter, d.faults, none = payAfter, f, false
 		mux.Handle(hostDoku+"/", d.routes())
 	}
 	if none {
@@ -49,15 +54,23 @@ func routes(env func(string) string, payAfter time.Duration) (http.Handler, erro
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "fault" {
+		if err := faultCommand(os.Args[2:], "http://"+controlAddress, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 2 {
-		log.Fatal("usage: simulator <file for its certificate>")
+		log.Fatal("usage: simulator <file for its certificate>, or simulator fault")
 	}
 	// How long a customer takes to pay, such as 3s. With 0, nobody pays.
 	payAfter, err := time.ParseDuration(cmp.Or(os.Getenv("PAY_AFTER"), "0s"))
 	if err != nil {
 		log.Fatal("PAY_AFTER: ", err)
 	}
-	handler, err := routes(os.Getenv, payAfter)
+	broken := &faults{}
+	handler, err := routes(os.Getenv, payAfter, broken)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -68,6 +81,13 @@ func main() {
 	if err := os.WriteFile(os.Args[1], ca, 0o644); err != nil {
 		log.Fatal(err)
 	}
+	control, err := net.Listen("tcp", controlAddress)
+	if err != nil {
+		log.Fatal(err)
+	}
+	go func() {
+		log.Fatal((&http.Server{Handler: broken, ReadHeaderTimeout: 5 * time.Second}).Serve(control))
+	}()
 	srv := &http.Server{
 		Addr: ":443", Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},

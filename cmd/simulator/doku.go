@@ -69,6 +69,7 @@ type doku struct {
 	// Without an address, there are no webhooks.
 	webhookURL string
 	client     *http.Client
+	faults     *faults
 
 	mu          sync.Mutex
 	byReference map[string]*dokuPayment
@@ -83,6 +84,7 @@ func newDoku(env func(string) string) (*doku, error) {
 		merchantID: env("DOKU_QRIS_MERCHANT_ID"), terminalID: env("DOKU_QRIS_TERMINAL_ID"), webhookURL: env("DOKU_WEBHOOK_URL"),
 		client:      &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		byReference: map[string]*dokuPayment{}, byID: map[string]*dokuPayment{}, ovo: map[string]*ovoPayment{}, used: map[string]bool{},
+		faults: &faults{},
 	}
 	id := env("DOKU_CLIENT_ID")
 	// With real credentials, payments of the real stack could end up here.
@@ -114,16 +116,17 @@ func newDoku(env func(string) string) (*doku, error) {
 }
 
 func (d *doku) routes() http.Handler {
+	on := func(request string, h http.HandlerFunc) http.HandlerFunc { return d.faults.wrap("doku", request, h) }
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /authorization/v1/access-token/b2b", d.token)
-	mux.HandleFunc("POST /virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va", d.createVA)
-	mux.HandleFunc("POST /direct-debit/core/v1/debit/payment-host-to-host", d.createWallet)
-	mux.HandleFunc("POST /direct-debit/core/v1/debit/refund", d.refund)
-	mux.HandleFunc("POST /orders/v1.0/debit/status", d.debitStatus)
-	mux.HandleFunc("GET /orders/v1/status/{id}", d.order)
-	mux.HandleFunc("POST /ovo-emoney/v1/payment", d.payOVO)
-	mux.HandleFunc("POST /snap-adapter/b2b/v1.0/qr/qr-mpm-generate", d.createQRIS)
-	mux.HandleFunc("POST /snap-adapter/b2b/v1.0/qr/qr-mpm-query", d.statusQRIS)
+	mux.HandleFunc("POST /authorization/v1/access-token/b2b", on("token", d.token))
+	mux.HandleFunc("POST /virtual-accounts/bi-snap-va/v1.1/transfer-va/create-va", on("create", d.createVA))
+	mux.HandleFunc("POST /direct-debit/core/v1/debit/payment-host-to-host", on("create", d.createWallet))
+	mux.HandleFunc("POST /direct-debit/core/v1/debit/refund", on("refund", d.refund))
+	mux.HandleFunc("POST /orders/v1.0/debit/status", on("find", d.debitStatus))
+	mux.HandleFunc("GET /orders/v1/status/{id}", on("find", d.order))
+	mux.HandleFunc("POST /ovo-emoney/v1/payment", on("create", d.payOVO))
+	mux.HandleFunc("POST /snap-adapter/b2b/v1.0/qr/qr-mpm-generate", on("create", d.createQRIS))
+	mux.HandleFunc("POST /snap-adapter/b2b/v1.0/qr/qr-mpm-query", on("find", d.statusQRIS))
 	return mux
 }
 
@@ -362,7 +365,7 @@ func (d *doku) notify(v map[string]any) {
 	}
 	body, _ := json.Marshal(v)
 	start := time.Now()
-	go func() {
+	deliver := func() {
 		for i := 0; ; i++ {
 			err := d.send(body)
 			if err == nil {
@@ -374,7 +377,10 @@ func (d *doku) notify(v map[string]any) {
 			}
 			time.Sleep(time.Until(start.Add(dokuResends[i])))
 		}
-	}()
+	}
+	for range d.faults.webhooks("doku") {
+		go deliver()
+	}
 }
 
 func (d *doku) send(body []byte) error {
