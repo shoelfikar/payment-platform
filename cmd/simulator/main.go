@@ -1,15 +1,16 @@
-// Command simulator answers as Midtrans, for tests of failures and of load. It
-// moves no money, and it does not show that our adapter works with Midtrans:
-// only the sandbox does.
+// Command simulator answers as Midtrans and DOKU, for tests of failures and of
+// load. It moves no money, and it does not show that our adapters work with
+// them: only the sandboxes do.
 //
-// Its answers have the form of our recordings of the sandbox. A rule without a
-// recording names its page in the docs. It shares no code with the adapter, so
+// Its answers have the form of our recordings of the sandboxes. A rule without a
+// recording names its page in the docs. It shares no code with the adapters, so
 // that it can find a mistake there.
 package main
 
 import (
 	"cmp"
 	"crypto/tls"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -17,6 +18,35 @@ import (
 
 	"github.com/shoelfikar/payment-platform/internal/selfsigned"
 )
+
+const hostMidtrans, hostMidtransSNAP, hostDoku = "api.sandbox.midtrans.com", "merchants.sbx.midtrans.com", "api-sandbox.doku.com"
+
+// routes has the providers that have credentials.
+func routes(env func(string) string, payAfter time.Duration) (http.Handler, error) {
+	mux := http.NewServeMux()
+	none := true
+	if env("MIDTRANS_SECRET_KEY") != "" {
+		m, err := newMidtrans(env)
+		if err != nil {
+			return nil, err
+		}
+		m.payAfter, none = payAfter, false
+		mux.Handle(hostMidtrans+"/", m.routes())
+		mux.Handle(hostMidtransSNAP+"/", m.routes())
+	}
+	if env("DOKU_CLIENT_ID") != "" {
+		d, err := newDoku(env)
+		if err != nil {
+			return nil, err
+		}
+		d.payAfter, none = payAfter, false
+		mux.Handle(hostDoku+"/", d.routes())
+	}
+	if none {
+		return nil, errors.New("set MIDTRANS_SECRET_KEY or DOKU_CLIENT_ID")
+	}
+	return mux, nil
+}
 
 func main() {
 	if len(os.Args) != 2 {
@@ -27,12 +57,11 @@ func main() {
 	if err != nil {
 		log.Fatal("PAY_AFTER: ", err)
 	}
-	m, err := newMidtrans(os.Getenv)
+	handler, err := routes(os.Getenv, payAfter)
 	if err != nil {
 		log.Fatal(err)
 	}
-	m.payAfter = payAfter
-	cert, ca, err := selfsigned.New("api.sandbox.midtrans.com", "merchants.sbx.midtrans.com")
+	cert, ca, err := selfsigned.New(hostMidtrans, hostMidtransSNAP, hostDoku)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -40,7 +69,7 @@ func main() {
 		log.Fatal(err)
 	}
 	srv := &http.Server{
-		Addr: ":443", Handler: m.routes(), ReadHeaderTimeout: 5 * time.Second,
+		Addr: ":443", Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12},
 	}
 	log.Println("the simulator is ready")

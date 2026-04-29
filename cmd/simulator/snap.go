@@ -28,6 +28,8 @@ type snap struct {
 	clientID, secret, partnerID string
 	// key is the public key of the merchant.
 	key *rsa.PublicKey
+	// doku is for what DOKU does in another way than Midtrans.
+	doku bool
 
 	mu     sync.Mutex
 	tokens map[string]time.Time
@@ -80,6 +82,10 @@ func (s *snap) signedByMerchant(clientID, timestamp, signature string) bool {
 
 func (s *snap) token(w http.ResponseWriter, r *http.Request) {
 	id, at := r.Header.Get("X-CLIENT-KEY"), r.Header.Get("X-TIMESTAMP")
+	if s.doku && id != s.clientID {
+		snapAnswer(w, "4017300", "Unauthorized. Unknown Client", nil)
+		return
+	}
 	if id != s.clientID || !s.signedByMerchant(id, at, r.Header.Get("X-SIGNATURE")) {
 		snapAnswer(w, "4017300", "Unauthorized. Signature", nil)
 		return
@@ -88,8 +94,14 @@ func (s *snap) token(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.tokens[token] = time.Now().Add(tokenLasts)
 	s.mu.Unlock()
-	snapAnswer(w, "2007300", "Successful", map[string]any{"accessToken": token, "tokenType": "Bearer", "expiresIn": int(tokenLasts.Seconds())})
+	out := map[string]any{"accessToken": token, "tokenType": "Bearer", "expiresIn": int(tokenLasts.Seconds())}
+	if s.doku {
+		out["additionalInfo"] = ""
+	}
+	snapAnswer(w, "2007300", "Successful", out)
 }
+
+func hexSum(body []byte) string { return fmt.Sprintf("%x", sha256.Sum256(body)) }
 
 // symmetric is the signature of a request with its token.
 func (s *snap) symmetric(path, token, bodySum, timestamp string) string {
@@ -101,12 +113,16 @@ func (s *snap) symmetric(path, token, bodySum, timestamp string) string {
 // open checks a request and reads its body into in. If something is wrong, it
 // answers the request and returns false. The service is the SNAP service code.
 func (s *snap) open(w http.ResponseWriter, r *http.Request, service string, in any) bool {
+	badToken, badSignature := "Invalid Token (B2B)", "Unauthorized. Signature"
+	if s.doku {
+		badToken, badSignature = "Access Token Invalid (B2B)", "Unauthorized . Signature Not Match"
+	}
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	s.mu.Lock()
 	ends := s.tokens[token]
 	s.mu.Unlock()
 	if !ok || !time.Now().Before(ends) {
-		snapAnswer(w, "401"+service+"01", "Invalid Token (B2B)", nil)
+		snapAnswer(w, "401"+service+"01", badToken, nil)
 		return false
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
@@ -121,13 +137,21 @@ func (s *snap) open(w http.ResponseWriter, r *http.Request, service string, in a
 		snapAnswer(w, "400"+service+"01", "Invalid Field Format", nil)
 		return false
 	}
-	sum := fmt.Sprintf("%x", sha256.Sum256(body.Bytes()))
-	want := s.symmetric(r.URL.Path, token, sum, r.Header.Get("X-TIMESTAMP"))
+	signed := body.Bytes()
+	if s.doku {
+		// DOKU signs what it read, so an & that came as \u0026 does not fit.
+		signed = bytes.ReplaceAll(signed, []byte(`\u0026`), []byte("&"))
+	}
+	want := s.symmetric(r.URL.Path, token, hexSum(signed), r.Header.Get("X-TIMESTAMP"))
 	if !hmac.Equal([]byte(want), []byte(r.Header.Get("X-SIGNATURE"))) || r.Header.Get("X-PARTNER-ID") != s.partnerID {
-		snapAnswer(w, "401"+service+"00", "Unauthorized. Signature", nil)
+		snapAnswer(w, "401"+service+"00", badSignature, nil)
 		return false
 	}
-	if r.Header.Get("X-EXTERNAL-ID") == "" || !fiveDigits.MatchString(r.Header.Get("CHANNEL-ID")) {
+	if s.doku && r.Header.Get("CHANNEL-ID") != "H2H" {
+		snapAnswer(w, "400"+service+"01", "Invalid Field Format serviceType", nil)
+		return false
+	}
+	if r.Header.Get("X-EXTERNAL-ID") == "" || !s.doku && !fiveDigits.MatchString(r.Header.Get("CHANNEL-ID")) {
 		snapAnswer(w, "400"+service+"02", "Invalid Mandatory Field X-EXTERNAL-ID, CHANNEL-ID", nil)
 		return false
 	}

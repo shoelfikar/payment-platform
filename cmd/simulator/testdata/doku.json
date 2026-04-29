@@ -1,0 +1,1766 @@
+{
+	"create dana": {
+		"body": {
+			"referenceNo": "*",
+			"responseCode": "2005400",
+			"responseMessage": "Successful",
+			"webRedirectUrl": "*"
+		},
+		"http": 200
+	},
+	"create dana again": {
+		"body": {
+			"responseCode": "4095401",
+			"responseMessage": "Duplicate partnerReferenceNo"
+		},
+		"http": 409
+	},
+	"create dana, & escaped": {
+		"body": {
+			"responseCode": "4015400",
+			"responseMessage": "Unauthorized . Signature Not Match"
+		},
+		"http": 401
+	},
+	"create dana, CHANNEL-ID 12345": {
+		"body": {
+			"responseCode": "4005401",
+			"responseMessage": "Invalid Field Format serviceType"
+		},
+		"http": 400
+	},
+	"create dana, body with spaces": {
+		"body": {
+			"responseCode": "4015400",
+			"responseMessage": "Unauthorized . Signature Not Match"
+		},
+		"http": 401
+	},
+	"create dana, ended": {
+		"body": {
+			"responseCode": "4005401",
+			"responseMessage": "Invalid Field Format validUpTo"
+		},
+		"http": 400
+	},
+	"create dana, no orderTitle": {
+		"body": {
+			"responseCode": "4005402",
+			"responseMessage": "Invalid Mandatory Field additionalInfo.orderTitle"
+		},
+		"http": 400
+	},
+	"create dana, no pointOfInitiation": {
+		"body": {
+			"responseCode": "4005402",
+			"responseMessage": "Invalid Mandatory Field {pointOfInitiation}"
+		},
+		"http": 400
+	},
+	"create dana, same key": {
+		"body": {
+			"responseCode": "4095400",
+			"responseMessage": "Conflict"
+		},
+		"http": 409
+	},
+	"create dana, too much money": {
+		"body": {
+			"responseCode": "4035415",
+			"responseMessage": "Transaction Not Permitted. High risk transaction"
+		},
+		"http": 403
+	},
+	"create dana, urlParam as an object": {
+		"body": {
+			"responseCode": "5005400",
+			"responseMessage": "General Error"
+		},
+		"http": 500
+	},
+	"create dana, urlParams instead of urlParam": {
+		"body": {
+			"responseCode": "4005402",
+			"responseMessage": "Invalid Mandatory Field urlParam"
+		},
+		"http": 400
+	},
+	"create shopeepay": {
+		"body": {
+			"additionalInfo": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"orderTitle": "Payment",
+				"serviceType": "H2H"
+			},
+			"referenceNo": "*",
+			"responseCode": "2005400",
+			"responseMessage": "Successful",
+			"webRedirectUrl": "*"
+		},
+		"http": 200
+	},
+	"create va": {
+		"body": {
+			"responseCode": "2002700",
+			"responseMessage": "Successful",
+			"virtualAccountData": {
+				"additionalInfo": {
+					"howToPayApi": "*",
+					"howToPayPage": "*"
+				},
+				"customerNo": "*",
+				"expiredDate": "time +07:00",
+				"partnerServiceId": "   19008",
+				"totalAmount": {
+					"currency": "IDR",
+					"value": "10000.00"
+				},
+				"trxId": "*",
+				"virtualAccountName": "Payment Gateway",
+				"virtualAccountNo": "*",
+				"virtualAccountTrxType": "C"
+			}
+		},
+		"http": 200
+	},
+	"create va again": {
+		"body": {
+			"responseCode": "4042718",
+			"responseMessage": "Inconsistent Request"
+		},
+		"http": 404
+	},
+	"create va, ended": {
+		"body": {
+			"responseCode": "4002701",
+			"responseMessage": "Invalid Field Format {expiredDate}"
+		},
+		"http": 400
+	},
+	"create va, same key": {
+		"body": {
+			"responseCode": "4092700",
+			"responseMessage": "Conflict"
+		},
+		"http": 409
+	},
+	"create va, wrong secret": {
+		"body": {
+			"responseCode": "4012700",
+			"responseMessage": "Unauthorized . Signature Not Match"
+		},
+		"http": 401
+	},
+	"order dana failed": {
+		"body": {
+			"acquirer": {
+				"id": "DANA",
+				"name": "DANA Snap Direct Debit"
+			},
+			"additional_info": {
+				"channel": "EMONEY_DANA_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_DANA"
+			},
+			"emoney_configuration": {
+				"sub_merchant_id": "*"
+			},
+			"emoney_payment": {
+				"date": "time digits",
+				"status": "FAILED"
+			},
+			"order": {
+				"amount": 20000000.0,
+				"invoice_number": "*"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "54",
+				"status": "FAILED",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order dana paid": {
+		"body": {
+			"acquirer": {
+				"id": "DANA",
+				"name": "DANA Snap Direct Debit"
+			},
+			"additional_info": {
+				"channel": "EMONEY_DANA_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_DANA"
+			},
+			"emoney_configuration": {
+				"sub_merchant_id": "*"
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"date": "time digits",
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "56",
+				"status": "SUCCESS",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order dana pending": {
+		"body": {
+			"acquirer": {
+				"id": "DANA",
+				"name": "DANA Snap Direct Debit"
+			},
+			"additional_info": {
+				"channel": "EMONEY_DANA_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_DANA"
+			},
+			"emoney_configuration": {
+				"sub_merchant_id": "*"
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"date": "time digits",
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "PENDING"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "54",
+				"status": "PENDING",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order dana refunded in part": {
+		"body": {
+			"acquirer": {
+				"id": "DANA",
+				"name": "DANA Snap Direct Debit"
+			},
+			"additional_info": {
+				"channel": "EMONEY_DANA_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_DANA"
+			},
+			"emoney_configuration": {
+				"identifier": [
+					{
+						"name": "SUB_MERCHANT_ID",
+						"value": "*"
+					}
+				]
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"emoney_refund": {
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "refund_id",
+						"value": "*"
+					}
+				],
+				"responseMessage": "Successful",
+				"status": "SUCCESS"
+			},
+			"order": {
+				"amount": 3000.0,
+				"invoice_number": "*"
+			},
+			"refund": {
+				"amount": 3000.0,
+				"date": "time UTC",
+				"status": "SUCCESS",
+				"type": "PARTIAL_REFUND"
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "58",
+				"status": "SUCCESS",
+				"type": "PARTIAL_REFUND"
+			}
+		},
+		"http": 200
+	},
+	"order dana unpaid": {
+		"body": {
+			"acquirer": {
+				"id": "DANA",
+				"name": "DANA Snap Direct Debit"
+			},
+			"additional_info": {
+				"channel": "EMONEY_DANA_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_DANA"
+			},
+			"emoney_configuration": {
+				"sub_merchant_id": "*"
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"date": "time digits",
+				"response_code": "2005500",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "55",
+				"status": "SUCCESS",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order ovo blocked": {
+		"body": {
+			"acquirer": {
+				"id": "OVO",
+				"name": "OVO"
+			},
+			"channel": {
+				"id": "EMONEY_OVO"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081244444444"
+			},
+			"ovo_payment": {
+				"batch_number": "number",
+				"cash_balance": 0,
+				"cash_used": 0,
+				"date": "time digits",
+				"reference_number": "number",
+				"response_code": "14",
+				"status": "FAILED",
+				"trace_number": 0
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "0",
+				"status": "FAILED"
+			}
+		},
+		"http": 200
+	},
+	"order ovo idle": {
+		"body": {
+			"acquirer": {
+				"id": "OVO",
+				"name": "OVO"
+			},
+			"channel": {
+				"id": "EMONEY_OVO"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_account_name": "*",
+				"ovo_id": "081211111111"
+			},
+			"ovo_payment": {
+				"batch_number": "number",
+				"cash_balance": 0,
+				"cash_used": 0,
+				"date": "time digits",
+				"reference_number": "number",
+				"response_code": "68",
+				"status": "FAILED"
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "",
+				"status": "FAILED"
+			}
+		},
+		"http": 200
+	},
+	"order ovo paid": {
+		"body": {
+			"acquirer": {
+				"id": "OVO",
+				"name": "OVO"
+			},
+			"channel": {
+				"id": "EMONEY_OVO"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_account_name": "*",
+				"ovo_id": "081522222222"
+			},
+			"ovo_payment": {
+				"approval_code": "*",
+				"batch_number": "number",
+				"cash_balance": 9990000,
+				"cash_used": 10000,
+				"date": "time digits",
+				"ovo_points_balance": 10000000,
+				"ovo_points_earned": 0,
+				"ovo_points_used": 0,
+				"reference_number": "number",
+				"response_code": "00",
+				"status": "SUCCESS",
+				"trace_number": "number"
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"status": "SUCCESS"
+			}
+		},
+		"http": 200
+	},
+	"order shopeepay paid": {
+		"body": {
+			"acquirer": {
+				"id": "SHOPEE_PAY",
+				"name": "Shopee Pay"
+			},
+			"additional_info": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_SHOPEE_PAY"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"shopeepay_configuration": {
+				"merchant_ext_id": "*",
+				"store_ext_id": "*"
+			},
+			"shopeepay_payment": {
+				"approval_code": "*",
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "PAYMENT_REFERENCE_ID",
+						"value": "*"
+					},
+					{
+						"name": "TRANSACTION_SN",
+						"value": "*"
+					},
+					{
+						"name": "USER_ID_HASH",
+						"value": "doku-simulator"
+					}
+				],
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "56",
+				"status": "SUCCESS",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order shopeepay pending": {
+		"body": {
+			"acquirer": {
+				"id": "SHOPEE_PAY",
+				"name": "Shopee Pay"
+			},
+			"additional_info": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_SHOPEE_PAY"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"shopeepay_configuration": {
+				"merchant_ext_id": "*",
+				"store_ext_id": "*"
+			},
+			"shopeepay_payment": {
+				"approval_code": "*",
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "PAYMENT_REFERENCE_ID",
+						"value": "*"
+					},
+					{
+						"name": "TRANSACTION_SN",
+						"value": "*"
+					},
+					{
+						"name": "USER_ID_HASH",
+						"value": ""
+					}
+				],
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "PENDING"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "54",
+				"status": "PENDING",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order shopeepay refunded": {
+		"body": {
+			"acquirer": {
+				"id": "SHOPEE_PAY",
+				"name": "Shopee Pay"
+			},
+			"additional_info": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_SHOPEE_PAY"
+			},
+			"emoney_configuration": {
+				"created_date": "time digits",
+				"identifier": [
+					{
+						"name": "MERCHANT_EXT_ID",
+						"value": "*"
+					},
+					{
+						"name": "STORE_EXT_ID",
+						"value": "*"
+					}
+				],
+				"status": "ACTIVE"
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"identifier": [
+					{
+						"name": "PAYMENT_REFERENCE_ID",
+						"value": "*"
+					},
+					{
+						"name": "TRANSACTION_SN",
+						"value": "*"
+					},
+					{
+						"name": "USER_ID_HASH",
+						"value": ""
+					}
+				],
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"emoney_refund": {
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "refund_id",
+						"value": "*"
+					}
+				],
+				"responseMessage": "Successful",
+				"status": "SUCCESS"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"refund": {
+				"amount": 1000.0,
+				"date": "time UTC",
+				"status": "SUCCESS",
+				"type": "FULL_REFUND"
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "58",
+				"status": "SUCCESS",
+				"type": "REFUND"
+			}
+		},
+		"http": 200
+	},
+	"order shopeepay refunded in part": {
+		"body": {
+			"acquirer": {
+				"id": "SHOPEE_PAY",
+				"name": "Shopee Pay"
+			},
+			"additional_info": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_SHOPEE_PAY"
+			},
+			"emoney_configuration": {
+				"created_date": "time digits",
+				"identifier": [
+					{
+						"name": "MERCHANT_EXT_ID",
+						"value": "*"
+					},
+					{
+						"name": "STORE_EXT_ID",
+						"value": "*"
+					}
+				],
+				"status": "ACTIVE"
+			},
+			"emoney_payment": {
+				"approval_code": "*",
+				"identifier": [
+					{
+						"name": "PAYMENT_REFERENCE_ID",
+						"value": "*"
+					},
+					{
+						"name": "TRANSACTION_SN",
+						"value": "*"
+					},
+					{
+						"name": "USER_ID_HASH",
+						"value": ""
+					}
+				],
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "SUCCESS"
+			},
+			"emoney_refund": {
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "refund_id",
+						"value": "*"
+					}
+				],
+				"responseMessage": "Successful",
+				"status": "SUCCESS"
+			},
+			"order": {
+				"amount": 3000.0,
+				"invoice_number": "*"
+			},
+			"refund": {
+				"amount": 3000.0,
+				"date": "time UTC",
+				"status": "SUCCESS",
+				"type": "PARTIAL_REFUND"
+			},
+			"service": {
+				"id": "EMONEY"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "58",
+				"status": "SUCCESS",
+				"type": "PARTIAL_REFUND"
+			}
+		},
+		"http": 200
+	},
+	"order shopeepay unpaid": {
+		"body": {
+			"acquirer": {
+				"id": "SHOPEE_PAY",
+				"name": "Shopee Pay"
+			},
+			"additional_info": {
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"order_title": "Payment",
+				"origin": {
+					"api_format": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"service_type": "H2H"
+			},
+			"channel": {
+				"id": "EMONEY_SHOPEE_PAY"
+			},
+			"order": {
+				"amount": 10000.0,
+				"invoice_number": "*"
+			},
+			"shopeepay_configuration": {
+				"merchant_ext_id": "*",
+				"store_ext_id": "*"
+			},
+			"shopeepay_payment": {
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "PAYMENT_REFERENCE_ID",
+						"value": "*"
+					},
+					{
+						"name": "TRANSACTION_SN",
+						"value": null
+					},
+					{
+						"name": "USER_ID_HASH",
+						"value": ""
+					}
+				],
+				"response_code": "2005400",
+				"response_message": "Successful",
+				"status": "FAILED"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"service_code": "55",
+				"status": "FAILED",
+				"type": "SALE"
+			}
+		},
+		"http": 200
+	},
+	"order va expired": {
+		"body": {
+			"acquirer": {
+				"id": "BCA",
+				"name": "Bank Central Asia"
+			},
+			"additional_info": {
+				"channel": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"channel": {
+				"id": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"service": {
+				"id": "VIRTUAL_ACCOUNT"
+			},
+			"transaction": {
+				"original_request_id": "*",
+				"status": "EXPIRED"
+			},
+			"virtual_account_info": {
+				"created_date": "time digits",
+				"expired_date": "time digits",
+				"reusable_status": false,
+				"virtual_account_number": "*"
+			}
+		},
+		"http": 200
+	},
+	"order va paid": {
+		"body": {
+			"acquirer": {
+				"id": "BCA",
+				"name": "Bank Central Asia"
+			},
+			"additional_info": {
+				"channel": "VIRTUAL_ACCOUNT_BCA",
+				"reference": [
+					{
+						"name": "reference",
+						"value": "*"
+					}
+				],
+				"transaction_setting": {
+					"api_format": "SNAP",
+					"api_version": "1.1",
+					"settings": {
+						"bin_bank": "19008",
+						"partner_service_id": "19008"
+					},
+					"source": "H2H",
+					"source_payment": "NOTIFY"
+				}
+			},
+			"channel": {
+				"id": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"order": {
+				"amount": 10000,
+				"currency": "IDR",
+				"invoice_number": "*"
+			},
+			"service": {
+				"id": "VIRTUAL_ACCOUNT"
+			},
+			"transaction": {
+				"date": "time UTC",
+				"original_request_id": "*",
+				"status": "SUCCESS",
+				"type": "PAYMENT"
+			},
+			"virtual_account_info": {
+				"created_date": "time digits",
+				"expired_date": null,
+				"reusable_status": false,
+				"virtual_account_number": "*"
+			},
+			"virtual_account_inquiry": {
+				"channel_code": "2",
+				"channel_name": "ATM",
+				"date": "time digits",
+				"inquiry_request_id": "*",
+				"reference_number": "*",
+				"status": "USED",
+				"systrace_number": "*"
+			},
+			"virtual_account_payment": {
+				"channel_name": "ATM",
+				"date": "time digits",
+				"identifier": [
+					{
+						"name": "REQUEST_ID",
+						"value": "*"
+					},
+					{
+						"name": "REFERENCE",
+						"value": "*"
+					},
+					{
+						"name": "customerNo",
+						"value": "*"
+					}
+				],
+				"payment_request_id": "*",
+				"reference_number": "*",
+				"status": "SUCCESS",
+				"systrace_number": "*"
+			}
+		},
+		"http": 200
+	},
+	"order va pending": {
+		"body": {
+			"acquirer": {
+				"id": "BCA",
+				"name": "Bank Central Asia"
+			},
+			"additional_info": {
+				"channel": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"channel": {
+				"id": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"service": {
+				"id": "VIRTUAL_ACCOUNT"
+			},
+			"transaction": {
+				"original_request_id": "*",
+				"status": "PENDING"
+			},
+			"virtual_account_info": {
+				"created_date": "time digits",
+				"expired_date": "time digits",
+				"reusable_status": false,
+				"virtual_account_number": "*"
+			}
+		},
+		"http": 200
+	},
+	"order va pending, config": {
+		"body": {
+			"acquirer": {
+				"id": "BCA",
+				"name": "Bank Central Asia"
+			},
+			"additional_info": {
+				"channel": "VIRTUAL_ACCOUNT_BCA",
+				"virtual_account_config": {
+					"reusable_status": false
+				}
+			},
+			"channel": {
+				"id": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"service": {
+				"id": "VIRTUAL_ACCOUNT"
+			},
+			"transaction": {
+				"original_request_id": "*",
+				"status": "PENDING"
+			},
+			"virtual_account_info": {
+				"created_date": "time digits",
+				"expired_date": "time digits",
+				"reusable_status": false,
+				"virtual_account_number": "*"
+			}
+		},
+		"http": 200
+	},
+	"ovo blocked": {
+		"body": {
+			"client": {
+				"id": "*"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081244444444"
+			},
+			"ovo_payment": {
+				"batch_number": "number",
+				"cash_balance": 0,
+				"cash_used": 0,
+				"date": "time digits",
+				"ovo_points_balance": 0,
+				"ovo_points_earned": 0,
+				"ovo_points_used": 0,
+				"reference_number": "number",
+				"response_code": "14",
+				"status": "FAILED",
+				"trace_number": 0
+			},
+			"security": {
+				"check_sum": "*"
+			}
+		},
+		"http": 200
+	},
+	"ovo idle": {
+		"body": {
+			"client": {
+				"id": "*"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_account_name": "*",
+				"ovo_id": "081522222222"
+			},
+			"ovo_payment": {
+				"batch_number": "number",
+				"cash_balance": 0,
+				"cash_used": 0,
+				"date": "time digits",
+				"ovo_points_balance": 0,
+				"ovo_points_earned": 0,
+				"ovo_points_used": 0,
+				"reference_number": "number",
+				"response_code": "68",
+				"status": "FAILED"
+			},
+			"security": {
+				"check_sum": "*"
+			}
+		},
+		"http": 200
+	},
+	"ovo paid": {
+		"body": {
+			"client": {
+				"id": "*"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_account_name": "*",
+				"ovo_id": "081522222222"
+			},
+			"ovo_payment": {
+				"approval_code": "*",
+				"batch_number": "number",
+				"cash_balance": 9990000,
+				"cash_used": 10000,
+				"date": "time digits",
+				"ovo_points_balance": 10000000,
+				"ovo_points_earned": 0,
+				"ovo_points_used": 0,
+				"reference_number": "number",
+				"response_code": "00",
+				"status": "SUCCESS",
+				"trace_number": "number"
+			},
+			"security": {
+				"check_sum": "*"
+			}
+		},
+		"http": 200
+	},
+	"ovo waiting": {
+		"body": {
+			"client": {
+				"id": "*"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_configuration": {
+				"merchant_id": "*",
+				"mid": "*",
+				"store_code": "*",
+				"tid": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "080012345123"
+			},
+			"ovo_payment": {
+				"batch_number": "number",
+				"date": "time digits",
+				"ovo_points_balance": 0,
+				"ovo_points_earned": 0,
+				"ovo_points_used": 0,
+				"reference_number": "number",
+				"response_code": "",
+				"status": "TIMEOUT"
+			},
+			"security": {
+				"check_sum": "*"
+			}
+		},
+		"http": 200
+	},
+	"ovo, +62": {
+		"body": {
+			"error": {
+				"message": "ovo_info.ovo_id is not valid"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "+6281211111111"
+			}
+		},
+		"http": 400
+	},
+	"ovo, another client": {
+		"body": {
+			"error": {
+				"message": "merchant is not found"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081211111111"
+			}
+		},
+		"http": 404
+	},
+	"ovo, letters": {
+		"body": {
+			"error": {
+				"message": "ovo_info.ovo_id is not valid"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "08121111abcd"
+			}
+		},
+		"http": 400
+	},
+	"ovo, no money": {
+		"body": {
+			"error": {
+				"message": "order.amount should greater than 0"
+			},
+			"order": {
+				"amount": 0,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081211111111"
+			}
+		},
+		"http": 400
+	},
+	"ovo, no ovo_info": {
+		"body": {
+			"error": {
+				"message": "ovo_info is required"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			}
+		},
+		"http": 400
+	},
+	"ovo, no security": {
+		"body": {
+			"error": {
+				"message": "security is required"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081211111111"
+			}
+		},
+		"http": 400
+	},
+	"ovo, wrong checksum": {
+		"body": {
+			"error": {
+				"message": "security.check_sum is not match"
+			},
+			"order": {
+				"amount": 10000,
+				"invoice_number": "*"
+			},
+			"ovo_info": {
+				"ovo_id": "081211111111"
+			}
+		},
+		"http": 403
+	},
+	"qris, another merchant": {
+		"body": {
+			"responseCode": "4044708",
+			"responseMessage": "Invalid Merchant"
+		},
+		"http": 404
+	},
+	"refund again": {
+		"body": {
+			"responseCode": "4095815",
+			"responseMessage": "Transaction Not Permitted. refundNo Already Exist"
+		},
+		"http": 409
+	},
+	"refund dana": {
+		"body": {
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"partnerRefundNo": "*",
+			"refundAmount": {
+				"currency": "IDR",
+				"value": "500.00"
+			},
+			"refundNo": "*",
+			"refundTime": "time +07:00",
+			"responseCode": "2005800",
+			"responseMessage": "Successful"
+		},
+		"http": 200
+	},
+	"refund shopeepay": {
+		"body": {
+			"additionalInfo": {
+				"createTime": "time +07:00",
+				"latestTransactionStatus": "00",
+				"transactionType": 15
+			},
+			"originalReferenceNo": "*",
+			"partnerRefundNo": "*",
+			"refundAmount": {
+				"currency": "IDR",
+				"value": "3000.00"
+			},
+			"refundNo": "*",
+			"refundTime": "time +07:00",
+			"responseCode": "2005800",
+			"responseMessage": "Successful"
+		},
+		"http": 200
+	},
+	"refund too much": {
+		"body": {
+			"responseCode": "4035815",
+			"responseMessage": "Transaction Not Permitted. Total Refund Exceed Original Transaction Amount"
+		},
+		"http": 403
+	},
+	"refund unpaid": {
+		"body": {
+			"responseCode": "4045801",
+			"responseMessage": "Transaction Not Found"
+		},
+		"http": 404
+	},
+	"refund va": {
+		"body": {
+			"responseCode": "4005801",
+			"responseMessage": "Invalid Field Format additionalInfo.channel"
+		},
+		"http": 400
+	},
+	"refund, same key": {
+		"body": {
+			"responseCode": "4095800",
+			"responseMessage": "Conflict"
+		},
+		"http": 409
+	},
+	"snap dana failed": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "DANA"
+				}
+			},
+			"latestTransactionStatus": "06",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"paidTime": "time +07:00",
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "20000000.00"
+			},
+			"transactionStatusDesc": "FAILED"
+		},
+		"http": 200
+	},
+	"snap dana paid": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "DANA"
+				}
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"originalResponseCode": "2005400",
+			"originalResponseMessage": "Successful",
+			"paidTime": "time +07:00",
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"transactionStatusDesc": "SUCCESS"
+		},
+		"http": 200
+	},
+	"snap dana pending": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "DANA"
+				}
+			},
+			"latestTransactionStatus": "03",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"originalResponseCode": "2005400",
+			"originalResponseMessage": "Successful",
+			"paidTime": "time +07:00",
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"transactionStatusDesc": "PENDING"
+		},
+		"http": 200
+	},
+	"snap dana refunded": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "DANA"
+				}
+			},
+			"latestTransactionStatus": "04",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"originalResponseCode": "2005400",
+			"originalResponseMessage": "Successful",
+			"paidTime": "time +07:00",
+			"refundHistory": [
+				{
+					"partnerReferenceNo": "*",
+					"partnerRefundNo": "*",
+					"refundAmount": {
+						"currency": "IDR",
+						"value": "500.00"
+					},
+					"refundDate": "time +07:00",
+					"refundNo": "*",
+					"refundStatus": "00"
+				}
+			],
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"transactionStatusDesc": "REFUNDED"
+		},
+		"http": 200
+	},
+	"snap dana unpaid": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "DANA"
+				}
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"originalResponseCode": "2005500",
+			"originalResponseMessage": "Successful",
+			"paidTime": "time +07:00",
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"transactionStatusDesc": "SUCCESS"
+		},
+		"http": 200
+	},
+	"snap shopeepay unpaid": {
+		"body": {
+			"additionalInfo": {
+				"acquirer": {
+					"id": "SHOPEE_PAY"
+				}
+			},
+			"latestTransactionStatus": "06",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalResponseCode": "2005400",
+			"originalResponseMessage": "Successful",
+			"paidTime": "time +07:00",
+			"responseCode": "2005500",
+			"responseMessage": "Successful",
+			"serviceCode": "55",
+			"transAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"transactionStatusDesc": "FAILED"
+		},
+		"http": 200
+	},
+	"snap unknown": {
+		"body": {
+			"responseCode": "4045501",
+			"responseMessage": "Transaction Not Found"
+		},
+		"http": 404
+	},
+	"snap wrong secret": {
+		"body": {
+			"responseCode": "4015500",
+			"responseMessage": "Unauthorized . Signature Not Match"
+		},
+		"http": 401
+	},
+	"token": {
+		"body": {
+			"accessToken": "*",
+			"additionalInfo": "",
+			"expiresIn": 900,
+			"responseCode": "2007300",
+			"responseMessage": "Successful",
+			"tokenType": "Bearer"
+		},
+		"http": 200
+	},
+	"token, wrong client": {
+		"body": {
+			"responseCode": "4017300",
+			"responseMessage": "Unauthorized. Unknown Client"
+		},
+		"http": 401
+	},
+	"token, wrong signature": {
+		"body": {
+			"responseCode": "4017300",
+			"responseMessage": "Unauthorized. Signature"
+		},
+		"http": 401
+	},
+	"unknown": {
+		"body": {
+			"error": {
+				"code": "data_not_found",
+				"message": "Invoice Number or Req ID not found",
+				"type": "not_found"
+			}
+		},
+		"http": 404
+	},
+	"webhook dana": {
+		"body": {
+			"additionalInfo": {
+				"accountType": "WALLET",
+				"channel": "EMONEY_DANA_SNAP",
+				"channelId": "EMONEY_AGGREGATOR_DANA_SNAP_JUMPAPP",
+				"orderTitle": "Payment",
+				"origin": {
+					"apiFormat": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"paymentType": "SALE"
+			},
+			"amount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"transactionStatusDesc": "Success"
+		},
+		"http": 0
+	},
+	"webhook dana refund": {
+		"body": {
+			"additionalInfo": {
+				"accountType": "WALLET",
+				"channel": "EMONEY_DANA_SNAP",
+				"channelId": "EMONEY_AGGREGATOR_DANA_SNAP_JUMPAPP",
+				"origin": {
+					"apiFormat": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"partnerRefundNo": "*",
+				"paymentType": "SALE",
+				"refundAmount": {
+					"currency": "IDR",
+					"value": "3000.00"
+				},
+				"refundNo": "*"
+			},
+			"amount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"transactionStatusDesc": "Success"
+		},
+		"http": 0
+	},
+	"webhook shopeepay": {
+		"body": {
+			"additionalInfo": {
+				"accountType": "WALLET",
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"channelId": "EMONEY_SHOPEE_PAY_SNAP",
+				"orderTitle": "Payment",
+				"origin": {
+					"apiFormat": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"paymentType": "SALE"
+			},
+			"amount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"transactionStatusDesc": "Success"
+		},
+		"http": 0
+	},
+	"webhook shopeepay refund": {
+		"body": {
+			"additionalInfo": {
+				"accountType": "WALLET",
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"channelId": "EMONEY_SHOPEE_PAY_SNAP",
+				"origin": {
+					"apiFormat": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"partnerRefundNo": "*",
+				"paymentType": "SALE",
+				"refundAmount": {
+					"currency": "IDR",
+					"value": "3000.00"
+				},
+				"refundNo": "*"
+			},
+			"amount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"latestTransactionStatus": "00",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"originalReferenceNo": "*",
+			"transactionStatusDesc": "Success"
+		},
+		"http": 0
+	},
+	"webhook shopeepay unpaid": {
+		"body": {
+			"additionalInfo": {
+				"accountType": "WALLET",
+				"channel": "EMONEY_SHOPEE_PAY_SNAP",
+				"channelId": "EMONEY_SHOPEE_PAY_SNAP",
+				"orderTitle": "Payment",
+				"origin": {
+					"apiFormat": "SNAP",
+					"product": "DIRECT_API",
+					"system": "direct-debit-core-system"
+				},
+				"paymentType": "SALE"
+			},
+			"amount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"latestTransactionStatus": "06",
+			"originalExternalId": "*",
+			"originalPartnerReferenceNo": "*",
+			"transactionStatusDesc": "Failed"
+		},
+		"http": 0
+	},
+	"webhook va": {
+		"body": {
+			"additionalInfo": {
+				"channel": "VIRTUAL_ACCOUNT_BCA"
+			},
+			"customerNo": "*",
+			"paidAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"partnerServiceId": "   19008",
+			"paymentRequestId": "*",
+			"totalAmount": {
+				"currency": "IDR",
+				"value": "10000.00"
+			},
+			"trxDateTime": "time +07:00",
+			"trxId": "*",
+			"virtualAccountName": "Payment Gateway",
+			"virtualAccountNo": "*"
+		},
+		"http": 0
+	},
+	"wrong secret status": {
+		"body": {
+			"error": {
+				"code": "invalid_signature",
+				"message": "Invalid Header Signature",
+				"type": "invalid_request_error"
+			}
+		},
+		"http": 400
+	},
+	"wrong token": {
+		"body": {
+			"responseCode": "4012701",
+			"responseMessage": "Access Token Invalid (B2B)"
+		},
+		"http": 401
+	}
+}

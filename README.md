@@ -206,5 +206,5 @@ Each service has its own repository, database, and Postgres user. This repositor
 | [`dashboard/`](https://github.com/shoelfikar/payment-dashboard) | The payment page and the admin dashboard |
 | `compose.yaml` | The services, the dashboard, Kafka, Jaeger, and an optional Postgres |
 | `deploy/` | The Dockerfiles that `compose.yaml` uses. They build your local files |
-| `cmd/` | The example merchant, a simulator of Midtrans for tests, and the tools for sandbox tests |
+| `cmd/` | The example merchant, a simulator of Midtrans and DOKU for tests, and the tools for sandbox tests |
 | `test/` | The tests that involve several services |
