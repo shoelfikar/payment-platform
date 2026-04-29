@@ -20,6 +20,7 @@ for name in POSTGRES GATEWAY_DB WEBHOOK_DB PAYMENT_DB PROVIDER_DB NOTIFICATION_D
 	echo "${name}_PASSWORD=$(openssl rand -hex 16)"
 done >"$dir/env"
 cat >>"$dir/env" <<END
+CREDENTIALS_KEY=$(openssl rand -base64 32)
 XENDIT_SECRET_KEY=xnd_development_fake
 XENDIT_WEBHOOK_TOKEN=fake
 DATABASE_HOST=postgres:5432

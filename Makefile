@@ -5,7 +5,7 @@ export DOCKER_SSH_HOST
 COMPOSE = $(if $(DOCKER_SSH_HOST),DOCKER_HOST=ssh://$(DOCKER_SSH_HOST)) docker compose
 MODULES = $$(go list -m -f '{{.Dir}}/...')
 
-.PHONY: up down ps databases api-key admin test lint vuln fuzz probe
+.PHONY: up down ps databases api-key admin credentials test lint vuln fuzz probe
 
 up:
 	$(COMPOSE) up -d --build --wait --wait-timeout 300
@@ -28,6 +28,12 @@ api-key:
 # session of the admin.
 admin:
 	$(COMPOSE) exec gateway-service /app admin $(or $(ACTION),create) $(EMAIL)
+
+# Replaces the stored credentials of every provider that has some in .env, and
+# restarts the service that uses them.
+credentials:
+	$(COMPOSE) run --rm --no-deps provider-service credentials store
+	$(COMPOSE) up -d --no-deps --force-recreate --wait --wait-timeout 60 provider-service
 
 test:
 	scripts/with-docker.sh go test -race -parallel 22 $(MODULES)
