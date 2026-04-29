@@ -1,5 +1,6 @@
-# Added to compose.yaml, this replaces Midtrans with cmd/simulator. It needs
-# throwaway credentials, and the simulator does not start with real ones.
+# Added to compose.yaml, this replaces Midtrans and DOKU with cmd/simulator. It
+# needs throwaway credentials, and the simulator does not start with real ones. A
+# provider without credentials is left out.
 services:
   simulator:
     build:
@@ -18,9 +19,18 @@ services:
       MIDTRANS_BI_SNAP_CLIENT_SECRET: ${MIDTRANS_BI_SNAP_CLIENT_SECRET:-}
       MIDTRANS_BI_SNAP_PARTNER_ID: ${MIDTRANS_BI_SNAP_PARTNER_ID:-}
       MIDTRANS_PUBLIC_KEY: ${MIDTRANS_PUBLIC_KEY:-}
+      DOKU_CLIENT_ID: ${DOKU_CLIENT_ID:-}
+      DOKU_SECRET_KEY: ${DOKU_SECRET_KEY:-}
+      # The public half of DOKU_PRIVATE_KEY, and the private half of DOKU_PUBLIC_KEY.
+      DOKU_MERCHANT_PUBLIC_KEY: ${DOKU_MERCHANT_PUBLIC_KEY:-}
+      DOKU_WEBHOOK_PRIVATE_KEY: ${DOKU_WEBHOOK_PRIVATE_KEY:-}
+      DOKU_WEBHOOK_URL: http://webhook-service:8080/webhooks/doku
+      # QRIS needs these two.
+      DOKU_QRIS_MERCHANT_ID: ${DOKU_QRIS_MERCHANT_ID:-}
+      DOKU_QRIS_TERMINAL_ID: ${DOKU_QRIS_TERMINAL_ID:-}
     networks:
       default:
-        aliases: [api.sandbox.midtrans.com, merchants.sbx.midtrans.com]
+        aliases: [api.sandbox.midtrans.com, merchants.sbx.midtrans.com, api-sandbox.doku.com]
     volumes:
       - simulator:/certs
     read_only: true

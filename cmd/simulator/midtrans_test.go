@@ -108,6 +108,8 @@ func order(method, id string, more object) object {
 
 var oneMinute = object{"custom_expiry": object{"expiry_duration": 1, "unit": "minute"}}
 
+var layouts = map[string]string{"time": time.DateTime, "time digits": "20060102150405", "time UTC": "2006-01-02T15:04:05Z", "time +07:00": "2006-01-02T15:04:05+07:00"}
+
 // differs compares an answer with a recorded one. Both must have the same
 // fields, types and values, except for IDs and times.
 func differs(path string, want, got any) []string {
@@ -146,7 +148,10 @@ func differs(path string, want, got any) []string {
 		if want == "*" && ok && s != "" {
 			return nil
 		}
-		if _, err := time.Parse(time.DateTime, s); want == "time" && err == nil {
+		if at, err := time.Parse(layouts[want], s); layouts[want] != "" && err == nil && at.Year() > 1 {
+			return nil
+		}
+		if _, ok := got.(float64); ok && want == "number" {
 			return nil
 		}
 	}
@@ -156,7 +161,10 @@ func differs(path string, want, got any) []string {
 	return nil
 }
 
-func TestRecordings(t *testing.T) {
+// against returns a function that compares an answer with the recorded one of that
+// name. At the end of the test, every one must have been compared.
+func against(t *testing.T, recorded []byte) func(name string, code int, got object) {
+	t.Helper()
 	var all map[string]struct {
 		HTTP int
 		Body object
@@ -164,7 +172,12 @@ func TestRecordings(t *testing.T) {
 	if err := json.Unmarshal(recorded, &all); err != nil {
 		t.Fatal(err)
 	}
-	check := func(name string, code int, got object) {
+	t.Cleanup(func() {
+		for name := range all {
+			t.Errorf("%q was not compared", name)
+		}
+	})
+	return func(name string, code int, got object) {
 		t.Helper()
 		want, ok := all[name]
 		if !ok {
@@ -178,7 +191,10 @@ func TestRecordings(t *testing.T) {
 			t.Errorf("%s: %s", name, d)
 		}
 	}
+}
 
+func TestRecordings(t *testing.T) {
+	check := against(t, recorded)
 	synctest.Test(t, func(t *testing.T) {
 		s := open(t, 0)
 		code, got := s.status("nothing")
@@ -234,9 +250,6 @@ func TestRecordings(t *testing.T) {
 			check(name, code, got)
 		}
 	})
-	for name := range all {
-		t.Errorf("%q is recorded but not compared", name)
-	}
 }
 
 // https://docs.midtrans.com/reference/api-headers
