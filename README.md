@@ -147,7 +147,9 @@ The [notification-service README](https://github.com/shoelfikar/notification-ser
 
 Xendit takes every payment until you change the settings. `.env.example` lists the variables for Midtrans and DOKU, with comments in Indonesian. The [provider-service README](https://github.com/shoelfikar/provider-service#configuration) explains them.
 
-Set the order of the providers per method, and run `make up` again. For example, `PROVIDERS_VA=doku,xendit` sends new virtual accounts to DOKU first.
+Run `make up` again to store the credentials. Then open **Provider** in the dashboard. There, an admin sets the order of the providers for each method, and switches payments and refunds on or off.
+
+A variable such as `PROVIDERS_VA=doku,xendit` sets the order only for the first start of `provider-service`.
 
 `provider-service` encrypts the credentials and stores them when it first starts with them. After that, it uses the stored credentials. To replace the credentials of a provider, set all of its variables in `.env`, and then run this command:
 

@@ -21,6 +21,26 @@ def before_call(ctx, case, kwargs):
         case.headers["Idempotency-Key"] = fresh(key, 255)
     if not isinstance(case.body, dict):
         return
+    # Xendit stays on, because without it no other operation can make a payment.
+    # Two entries for one provider are wrong, but no schema can say so.
+    routes = case.body.get("providers")
+    if "/methods/" in case.path and isinstance(routes, list) and len(routes) == 3:
+        names = ["xendit", "midtrans", "doku"]
+        valid = all(
+            isinstance(r, dict)
+            and set(r) == {"provider", "payments", "refunds"}
+            and r["provider"] in names
+            and isinstance(r["payments"], bool)
+            and isinstance(r["refunds"], bool)
+            for r in routes
+        )
+        if valid:
+            start = names.index(routes[0]["provider"])
+            for i, r in enumerate(routes):
+                r["provider"] = names[(start + i) % 3]
+                if r["provider"] == "xendit":
+                    r["payments"] = True
+                    r["refunds"] = case.path_parameters.get("method") in ("qris", "dana", "shopeepay")
     order = case.body.get("order_reference")
     if isinstance(order, str) and re.fullmatch(r"[^\x00-\x1f\x7f-\x9f]{1,100}", order):
         case.body["order_reference"] = fresh(order, 100)

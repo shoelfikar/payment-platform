@@ -92,6 +92,12 @@ include-name = "POST /v1/payments"
 [operations.checks.positive_data_acceptance]
 expected-statuses = ["2xx", "401"]
 
+# Only Xendit has credentials here, so switching on another provider gets a 422.
+[[operations]]
+include-name = "POST /v1/admin/methods/{method}"
+[operations.checks.positive_data_acceptance]
+expected-statuses = ["2xx", "401", "422"]
+
 # A wrong token ends nothing, and the contract says so.
 [[operations]]
 include-name = "DELETE /v1/admin/session"
