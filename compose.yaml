@@ -224,6 +224,7 @@ services:
       DOKU_PRIVATE_KEY: ${DOKU_PRIVATE_KEY:-}
       DOKU_QRIS_MERCHANT_ID: ${DOKU_QRIS_MERCHANT_ID:-}
       DOKU_QRIS_TERMINAL_ID: ${DOKU_QRIS_TERMINAL_ID:-}
+      # Only for the first start. After that, the dashboard changes the order.
       PROVIDERS_QRIS: ${PROVIDERS_QRIS:-}
       PROVIDERS_VA: ${PROVIDERS_VA:-}
       PROVIDERS_OVO: ${PROVIDERS_OVO:-}
