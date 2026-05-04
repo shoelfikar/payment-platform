@@ -54,7 +54,10 @@ func traceChild(service string) error {
 		if err != nil {
 			return err
 		}
-		res, err := paymentv1.NewPaymentServiceClient(conn).CreatePayment(ctx, &paymentv1.CreatePaymentRequest{CustomerPhone: phone})
+		// payment-service may still be at its migrations, for longer than one attempt to connect takes.
+		call, end := context.WithTimeout(ctx, 2*time.Minute)
+		defer end()
+		res, err := paymentv1.NewPaymentServiceClient(conn).CreatePayment(call, &paymentv1.CreatePaymentRequest{CustomerPhone: phone}, grpc.WaitForReady(true))
 		if err != nil {
 			return err
 		}
@@ -193,6 +196,9 @@ func oneTrace(ctx context.Context, t *testing.T, jaeger testcontainers.Container
 	notification, _ := start("notification-service", "", notificationDB)
 	gateway, _ := start("gateway-service", addr, "")
 	if err := gateway.Wait(); err != nil {
+		// Its log can be read only after it has ended.
+		_ = payment.Process.Kill()
+		_ = payment.Wait()
 		t.Fatalf("%v\n%s%s", err, logs["gateway-service"], logs["payment-service"])
 	}
 	pool := open(ctx, t, notificationDB)
