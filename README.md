@@ -24,6 +24,7 @@ These parts work for every payment in the table:
 - If the first provider cannot be reached, a new payment goes to the next provider in the list of that method.
 - A merchant gets a signed notification when a payment is paid.
 - An admin sees payments, makes refunds, and handles money that did not settle an order.
+- The audit log shows who changed the settings of the providers, with the old and the new values.
 
 ## Run the system
 
